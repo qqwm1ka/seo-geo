@@ -1,0 +1,11 @@
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Название приложения или бота",
+  "operatingSystem": "Web, iOS, Android",
+  "applicationCategory": "UtilitiesApplication",
+  "description": "Что делает и для кого.",
+  "url": "https://example.com/",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "RUB"},
+  "aggregateRating": {"@type": "AggregateRating", "ratingValue": "4.7", "ratingCount": "120"}
+}

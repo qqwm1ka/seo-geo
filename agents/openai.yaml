@@ -1,0 +1,4 @@
+interface:
+  display_name: "SEO + GEO"
+  short_description: "Audit and grow a site in Google, Yandex and AI answers"
+  default_prompt: "Use $seo-geo to audit this site for Google, Yandex and AI search visibility."

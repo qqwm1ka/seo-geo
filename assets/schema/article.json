@@ -1,0 +1,16 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Заголовок статьи до 110 символов",
+  "description": "Краткое содержание в одно-два предложения.",
+  "image": ["https://example.com/images/cover-1200x630.jpg"],
+  "datePublished": "2026-11-01T10:00:00+03:00",
+  "dateModified": "2026-12-01T10:00:00+03:00",
+  "author": {
+    "@type": "Person",
+    "name": "Имя Фамилия",
+    "url": "https://example.com/about/"
+  },
+  "publisher": {"@id": "https://example.com/#organization"},
+  "mainEntityOfPage": "https://example.com/blog/slug/"
+}

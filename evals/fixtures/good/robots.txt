@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin/
+Allow: /
+
+User-agent: GPTBot
+Disallow: /
+
+Sitemap: http://127.0.0.1:18765/sitemap.xml

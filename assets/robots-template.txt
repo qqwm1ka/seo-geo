@@ -1,0 +1,41 @@
+# robots.txt — шаблон seo-geo. Замени example.com и пути под свой сайт.
+# Поисковые и AI-поисковые боты открыты. Обучение моделей — по решению владельца (блок ниже).
+
+User-agent: *
+Disallow: /admin/
+Disallow: /cart/
+Disallow: /search
+Disallow: /*?sort=
+Allow: /
+
+# Яндекс: склейка дублей с метками (до 500 символов в строке)
+User-agent: Yandex
+Disallow: /admin/
+Disallow: /cart/
+Disallow: /search
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid&gclid&fbclid&_openstat /
+Allow: /
+
+# Показ в ответах Алисы AI. Закрывать только сознательно: сайт пропадёт из AI-ответов Яндекса.
+User-agent: YandexAdditional
+Allow: /
+
+# AI-поиск: индексы ChatGPT search, Perplexity, Claude и заходы по запросу пользователя
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+Allow: /
+
+# --- Обучение моделей (по выбору). Чтобы запретить, раскомментируй блок. ---
+# Google-Extended: закрытие убирает и grounding в Gemini, на AI Overviews не влияет.
+# User-agent: GPTBot
+# User-agent: ClaudeBot
+# User-agent: Google-Extended
+# User-agent: Applebot-Extended
+# User-agent: CCBot
+# User-agent: __usage_ai-training
+# Disallow: /
+
+Sitemap: https://example.com/sitemap.xml
