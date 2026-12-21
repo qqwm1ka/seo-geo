@@ -17,6 +17,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _net  # noqa: E402
 
 
+def is_local(url: str) -> bool:
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".test")):
+        return True
+    try:
+        import ipaddress
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback
+    except ValueError:
+        return False
+
+
 def ratio(items, pred):
     items = list(items)
     if not items:
@@ -120,6 +132,10 @@ class Scorer:
 
     def https(self):
         site = self.a.get("site", "")
+        if not site.startswith("https://") and is_local(site):
+            self.find("P3", "техничка", ["google", "yandex", "geo"], "Локальный адрес без HTTPS",
+                      "Проверить HTTPS и 301 с http на https после выкладки на боевой домен.")
+            return None
         if not site.startswith("https://"):
             self.find("P1", "техничка", ["google", "yandex", "geo"], "Сайт работает без HTTPS", "Включить TLS и 301 с http на https.")
             return 0.0
@@ -575,18 +591,48 @@ def weakest(per):
     return ", ".join(f"{k} {v}" for v, k in sorted(items)[:2]) if items else "—"
 
 
-def render(audit, psi, res, findings) -> str:
+def read_history(path: str | None, host: str, market: str) -> dict | None:
+    if not path or not os.path.exists(path):
+        return None
+    prev = None
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if row.get("host") == host and row.get("market") == market:
+                prev = row
+    return prev
+
+
+def append_history(path: str, row: dict) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def render(audit, psi, res, findings, prev=None) -> str:
     site = audit.get("site")
     host = urllib.parse.urlsplit(site).netloc
     pages = audit.get("pages", [])
     L = [f"# SEO + GEO аудит: {host}", "",
          f"Дата: {audit.get('fetched_at', '')[:10]} · Обойдено страниц: {len(pages)} (лимит {audit.get('max_pages')}) · "
          f"Тип сайта: {res['site_type']} · Рынок: {MARKETS[res['market']]}{market_note(res)}", "",
-         "## Оценки (готовность, не прогноз)", "",
-         "| Оценка | Балл | Покрытие | Слабые блоки |", "|---|---|---|---|"]
+         "## Оценки (готовность, не прогноз)", ""]
+    if prev:
+        L += [f"| Оценка | Балл | Изменение с {prev.get('date', '?')} | Покрытие | Слабые блоки |", "|---|---|---|---|---|"]
+    else:
+        L += ["| Оценка | Балл | Покрытие | Слабые блоки |", "|---|---|---|---|"]
     for key, name in score_keys(res["market"]):
         s, cov, per = res[key]
-        L.append(f"| {name} | {s if s is not None else 'unknown'} | {cov}% | {weakest(per)} |")
+        shown = s if s is not None else "unknown"
+        if prev:
+            p = (prev.get("scores") or {}).get(key)
+            delta = f"{s - p:+d} (было {p})" if isinstance(s, int) and isinstance(p, int) else "нет данных"
+            L.append(f"| {name} | {shown} | {delta} | {cov}% | {weakest(per)} |")
+        else:
+            L.append(f"| {name} | {shown} | {cov}% | {weakest(per)} |")
     L += ["", "Покрытие — доля веса, которую удалось измерить. Без PSI блок «Скорость» не считается.", ""]
     if res["market"] == "intl":
         L.append("Профиль «Международка»: оценка Яндекса не считается, находки только для Яндекса опущены в P3.")
@@ -627,7 +673,7 @@ def render(audit, psi, res, findings) -> str:
         for strat in ("mobile", "desktop"):
             m = d.get(strat) or {}
             if m.get("error"):
-                L.append(f"| PSI {strat} {url} | ошибка: {m['error'][:80]} |")
+                L.append(f"| PSI {strat} {url} | ошибка: {str(m['error']).splitlines()[0][:100]} |")
                 continue
             if not m:
                 continue
@@ -656,6 +702,7 @@ def main() -> None:
                          "(references/markets.md)")
     ap.add_argument("--out", help="report.md")
     ap.add_argument("--json", help="scores.json")
+    ap.add_argument("--history", help="seo-audit/history.jsonl: показать изменение с прошлого замера и дописать этот")
     a = ap.parse_args()
     audit = json.load(open(a.audit, encoding="utf-8"))
     psi = json.load(open(a.psi, encoding="utf-8")) if a.psi else None
@@ -668,7 +715,9 @@ def main() -> None:
     if hint:
         res["market_hint"] = hint
     findings = sorted(s.findings, key=lambda f: (PRIO_ORDER[f["priority"]], -len(f["urls"])))
-    report = render(audit, psi, res, findings)
+    host = urllib.parse.urlsplit(audit.get("site") or "").netloc
+    prev = read_history(a.history, host, a.market)
+    report = render(audit, psi, res, findings, prev)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         open(a.out, "w", encoding="utf-8").write(report)
@@ -678,6 +727,12 @@ def main() -> None:
     if a.json:
         _net.dump({"scores": res, "findings": findings}, a.json)
     summary = {k: res[k][0] for k, _ in score_keys(a.market)}
+    if a.history and is_local(audit.get("site") or ""):
+        print("история: локальный адрес в историю не пишется, замерь после выкладки", file=sys.stderr)
+    elif a.history:
+        append_history(a.history, {"date": (audit.get("fetched_at") or "")[:10], "host": host, "market": a.market,
+                                   "pages": len(audit.get("pages", [])), "scores": summary,
+                                   "findings": {p: sum(1 for f in findings if f["priority"] == p) for p in PRIO_ORDER}})
     print(json.dumps({"scores": summary, "findings": {p: sum(1 for f in findings if f["priority"] == p) for p in PRIO_ORDER}},
                      ensure_ascii=False), file=sys.stderr)
 

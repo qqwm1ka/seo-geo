@@ -1,10 +1,10 @@
 ---
 name: seo-geo
-description: SEO и GEO продвижение сайта в Google, Яндексе и AI-ответах (ChatGPT, Perplexity, Claude, Gemini, Google AI Overviews и AI Mode, Алиса AI). Аудит технички, контента, schema и готовности к цитированию нейросетями с тремя оценками и приоритетами P0–P3; правки в коде (meta, canonical, robots.txt, sitemap, JSON-LD, hreflang, llms.txt, IndexNow); семантика (Search Console, Вебмастер, Wordstat, подсказки), кластеры и брифы; пролив и ссылочное (белое и серое, без накрутки ПФ); локальное SEO (Яндекс Бизнес, 2ГИС, Google Business Profile); подключение сайта к Метрике, GA4, Search Console, Яндекс Вебмастеру и Bing с чек-листом: что в коде, что регистрирует разработчик, какой доступ дать владельцу. Use for SEO audit, GEO, AEO, LLMO, AI search visibility, ranking in Google or Yandex, robots.txt for AI bots, schema markup, keyword research, link building, продвижение сайта, вывести в топ, попасть в ответы нейросетей.
+description: SEO и GEO продвижение сайта в Google, Яндексе и AI-ответах (ChatGPT, Perplexity, Claude, Gemini, Google AI Overviews и AI Mode, Алиса AI). Ведёт полный цикл по плану из 9 этапов. Аудит технички, контента, schema и готовности к цитированию нейросетями с тремя оценками и приоритетами P0–P3; правки в коде (meta, canonical, robots.txt, sitemap, JSON-LD, hreflang, llms.txt, IndexNow); семантика (Search Console, Вебмастер, Wordstat, подсказки), кластеры и брифы; пролив и ссылочное (белое и серое, без накрутки ПФ); локальное SEO (Яндекс Бизнес, 2ГИС, Google Business Profile); подключение сайта к Метрике, GA4, Search Console, Яндекс Вебмастеру и Bing с чек-листом: что в коде, что регистрирует разработчик, какой доступ дать владельцу. Use for SEO audit, GEO, AEO, LLMO, AI search visibility, ranking in Google or Yandex, robots.txt for AI bots, schema markup, keyword research, link building, продвижение сайта, вывести в топ, попасть в ответы нейросетей.
 license: MIT
 metadata:
   author: qqwm1ka
-  version: 1.4.0
+  version: 1.5.0
   updated: 2026-12-21
 ---
 
@@ -19,6 +19,8 @@ metadata:
 **Сначала проверь обновления:** `python3 -I <папка скилла>/scripts/update_check.py`. Сеть проверяется раз в сутки, в остальное время ответ берётся из кэша.
 - «вышла версия …» → скажи пользователю одной строкой и предложи команду из вывода. Обновляй только после его «да», потом перечитай SKILL.md и продолжай.
 - «актуальная» или «не удалось проверить» → ничего не говори, работай дальше.
+
+**Потом проверь план.** Есть `seo-audit/plan.md` в проекте — прочитай его и `brief.md`, одной строкой скажи, где остановились, и продолжай с текущего этапа (`references/roadmap.md`). Бриф заново не задавай, спроси только пункты, которых в нём нет.
 
 Потом бриф (`references/brief.md`): сначала посмотри сайт и код, затем спроси то, чего не понять самому. Есть `seo-audit/brief.md` в проекте — бери ответы оттуда и спрашивай только недостающее.
 
@@ -35,7 +37,7 @@ metadata:
 
 Как спрашивать:
 - Уверенно угаданное (есть прямая улика: `market_hint`, тип разметки, адрес на странице) не спрашивай, а напиши допущением в первой строке ответа: «Считаю: СНГ, услуги, похоже B2C. Если не так, поправь». «Похоже» — для понятного по смыслу, что сейчас не спрашиваешь.
-- «Чей сайт» спрашивай всегда, если не сказано прямо «свой проект» или «для клиента»: «мой» не ответ.
+- «Чей сайт» спрашивай, если не сказано прямо («сайт мой», «свой проект», «для клиента»). «Раскрути мой сайт» — не ответ.
 - Остальное одним заходом, с вариантами, угаданный первым. В Claude Code — инструментом вопросов (до 4 за раз), в Codex — одним сообщением.
 - Узкая задача (один тег, одна страница, «что такое X») — без брифа.
 - Ответы сохрани в `seo-audit/brief.md` по шаблону из `brief.md`.
@@ -58,7 +60,8 @@ metadata:
 
 | Режим | Когда | Читать | Скрипты |
 |---|---|---|---|
-| **audit** (по умолчанию) | «проверь сайт», «почему нет трафика», «SEO аудит» | `scoring.md`, затем по находкам | robots_check, crawl_audit, psi, score |
+| **full** | «хочу SEO», «раскрути сайт», «займись продвижением», «продолжай», «что дальше» | `roadmap.md`, `brief.md`, дальше по этапу | все по этапам |
+| **audit** | «проверь сайт», «почему нет трафика», «SEO аудит» | `scoring.md`, затем по находкам | robots_check, crawl_audit, psi, score |
 | **fix** | есть код, нужно исправить | `google.md`, `yandex.md`, `assets/` | llmstxt_gen, indexnow |
 | **keywords** | семантика, кластеры, «под какие запросы» | `keywords.md`, `markets.md` | gsc, yandex_webmaster, bing_webmaster, suggest |
 | **content** | бриф, новая статья, переписать страницу | `content.md` | crawl_audit (по одной странице) |
@@ -68,7 +71,7 @@ metadata:
 | **monitor** | индексация, аналитика, повторный аудит | `analytics.md`, `apis.md` | indexnow, yandex_webmaster, gsc, bing_webmaster |
 | **launch** | «подключи сайт к Google и Яндексу», «поставь метрику», новый сайт клиента, «как дать заказчику статистику» | `launch.md`, `analytics.md` | launch_check |
 
-Если задача широкая («раскрути сайт»), начни с audit. План продвижения строй из его находок по порядку P0 → P3.
+Широкая задача («хочу SEO», «раскрути сайт», «продолжай», «что дальше») — режим full: ведёшь план `seo-audit/plan.md` по 9 этапам из `references/roadmap.md` и после каждого шага сам предлагаешь следующий. Пользователь не должен придумывать, что делать дальше.
 
 ## Скрипты
 
@@ -79,7 +82,7 @@ SK=~/.claude/skills/seo-geo/scripts
 python3 -I $SK/robots_check.py https://site.ru --out seo-audit/robots.json
 python3 -I $SK/crawl_audit.py https://site.ru --max-pages 50 --out seo-audit/audit-data.json
 python3 -I $SK/psi.py https://site.ru --strategy both --out seo-audit/psi.json
-python3 -I $SK/score.py --audit seo-audit/audit-data.json --psi seo-audit/psi.json --market cis --out seo-audit/report.md
+python3 -I $SK/score.py --audit seo-audit/audit-data.json --psi seo-audit/psi.json --market cis --out seo-audit/report.md --history seo-audit/history.jsonl
 ```
 
 | Скрипт | Что делает | Побочные эффекты |
@@ -87,7 +90,7 @@ python3 -I $SK/score.py --audit seo-audit/audit-data.json --psi seo-audit/psi.js
 | `robots_check.py` | статус и размер robots.txt, матрица доступа для 13 ботов (поисковые, AI-поиск, обучение), sitemap, Clean-param, устаревшие директивы | нет |
 | `crawl_audit.py` | обход до N страниц (sitemap + ссылки), SEO-поля, JSON-LD, hreflang, битые ссылки, JS-оболочки, текст в `<template>`, URL из sitemap под Disallow, GEO-сигналы, подозрительный текст для нейросетей, редирект по языку браузера, угадывание рынка; внутри вызывает robots_check | нет |
 | `psi.py` | PageSpeed Insights v5: лабораторные метрики и полевые CrUX (LCP, INP, CLS) | нет; ключ `PSI_API_KEY` необязателен |
-| `score.py` | оценки 0–100 по профилю рынка (`--market auto\|intl\|cis\|mix`) и находки P0–P3 → Markdown-отчёт | нет |
+| `score.py` | оценки 0–100 по профилю рынка (`--market auto\|intl\|cis\|mix`) и находки P0–P3; с `--history` показывает изменение с прошлого замера и дописывает этот → Markdown-отчёт | нет |
 | `gsc.py` | Search Console: запросы на позициях 5–20, каннибализация, топ страниц | нет; `GSC_ACCESS_TOKEN` |
 | `yandex_webmaster.py` | хосты, ИКС, популярные запросы, индексирование, квота и отправка на переобход | отправка только с `--send` |
 | `bing_webmaster.py` | запросы и страницы Bing (позиции 5–20), трафик, обход и ошибки, частоты ключевых слов, отправка URL | отправка только с `--send`; `BING_WEBMASTER_KEY` |

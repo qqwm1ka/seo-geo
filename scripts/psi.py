@@ -70,6 +70,15 @@ def run_one(url: str, strategy: str, key: str | None) -> dict:
     return {"lab": lab, "field": field or None}
 
 
+def _is_private(host: str) -> bool:
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("urls", nargs="+")
@@ -81,6 +90,13 @@ def main() -> None:
     out = {"source": "PageSpeed Insights v5", "key_used": bool(key), "results": {}}
     for u in a.urls:
         out["results"][u] = {}
+        host = (urllib.parse.urlsplit(u).hostname or "").lower()
+        if host == "localhost" or host.endswith((".localhost", ".local", ".test")) or _is_private(host):
+            msg = "локальный адрес: PageSpeed открывает только публичные сайты, измерь после выкладки"
+            print(f"PSI: {u}: {msg}", file=sys.stderr)
+            for s in strategies:
+                out["results"][u][s] = {"error": msg}
+            continue
         for s in strategies:
             print(f"PSI {s}: {u}", file=sys.stderr)
             out["results"][u][s] = run_one(u, s, key)
