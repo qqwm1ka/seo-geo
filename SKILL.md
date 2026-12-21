@@ -1,11 +1,11 @@
 ---
 name: seo-geo
-description: SEO и GEO продвижение сайта в Google, Яндексе и AI-ответах (ChatGPT, Perplexity, Claude, Gemini, Google AI Overviews и AI Mode, Алиса AI). Аудит технички, контента, schema и готовности к цитированию нейросетями с тремя оценками и приоритетами P0–P3; правки в коде (meta, canonical, robots.txt, sitemap, JSON-LD, hreflang, llms.txt, IndexNow); семантика (Search Console, Вебмастер, Wordstat, подсказки), кластеры и брифы; пролив и ссылочное (белое и серое, без накрутки ПФ); локальное SEO (Яндекс Бизнес, 2ГИС, Google Business Profile); Метрика, GA4, Search Console, Яндекс Вебмастер, Bing Webmaster. Use for SEO audit, GEO, AEO, LLMO, AI search visibility, ranking in Google or Yandex, robots.txt for AI bots, schema markup, keyword research, link building, продвижение сайта, вывести в топ, попасть в ответы нейросетей.
+description: SEO и GEO продвижение сайта в Google, Яндексе и AI-ответах (ChatGPT, Perplexity, Claude, Gemini, Google AI Overviews и AI Mode, Алиса AI). Аудит технички, контента, schema и готовности к цитированию нейросетями с тремя оценками и приоритетами P0–P3; правки в коде (meta, canonical, robots.txt, sitemap, JSON-LD, hreflang, llms.txt, IndexNow); семантика (Search Console, Вебмастер, Wordstat, подсказки), кластеры и брифы; пролив и ссылочное (белое и серое, без накрутки ПФ); локальное SEO (Яндекс Бизнес, 2ГИС, Google Business Profile); подключение сайта к Метрике, GA4, Search Console, Яндекс Вебмастеру и Bing с чек-листом: что в коде, что регистрирует разработчик, какой доступ дать владельцу. Use for SEO audit, GEO, AEO, LLMO, AI search visibility, ranking in Google or Yandex, robots.txt for AI bots, schema markup, keyword research, link building, продвижение сайта, вывести в топ, попасть в ответы нейросетей.
 license: MIT
 metadata:
   author: qqwm1ka
-  version: 1.2.1
-  updated: 2026-12-07
+  version: 1.3.0
+  updated: 2026-12-21
 ---
 
 # SEO + GEO
@@ -21,7 +21,8 @@ metadata:
 1. **Объект.** URL сайта и/или путь к коду. Есть код → доступны правки (режим fix).
 2. **Рынок** — выбери один из трёх профилей (раздел ниже). Он меняет всё остальное.
 3. **Цель.** Трафик, заявки/продажи, узнаваемость бренда в AI-ответах, локальные клиенты.
-4. **Доступы.** Есть ли Search Console, Яндекс Вебмастер, Метрика, токены API (`references/apis.md`). Нет доступов → работаем по открытым данным и честно помечаем пробелы.
+4. **Доступы.** Есть ли Search Console, Яндекс Вебмастер, Метрика, токены API (`references/apis.md`). Нет доступов → работаем по открытым данным и честно помечаем пробелы. Сайт ещё не подключён к кабинетам → режим launch.
+5. **Чей сайт.** Свой или клиента. Для клиента в launch добавляется блок «что завести владельцу, чтобы смотреть статистику».
 
 ## Выбор рынка
 
@@ -49,6 +50,7 @@ metadata:
 | **links** | пролив, ссылки, крауд, PR | `offpage.md` | — |
 | **local** | карты, филиалы, «рядом со мной» | `local.md` | — |
 | **monitor** | индексация, аналитика, повторный аудит | `analytics.md`, `apis.md` | indexnow, yandex_webmaster, gsc, bing_webmaster |
+| **launch** | «подключи сайт к Google и Яндексу», «поставь метрику», новый сайт клиента, «как дать заказчику статистику» | `launch.md`, `analytics.md` | launch_check |
 
 Если задача широкая («раскрути сайт»), начни с audit. План продвижения строй из его находок по порядку P0 → P3.
 
@@ -76,6 +78,7 @@ python3 -I $SK/score.py --audit seo-audit/audit-data.json --psi seo-audit/psi.js
 | `indexnow.py` | ключ, проверка файла ключа, отправка URL в Яндекс и Bing | отправка только с `--send` |
 | `suggest.py` | подсказки Яндекса и Google (`--gl kz`, `--lr 213` для страны и региона) | нет; с паузами |
 | `llmstxt_gen.py` | черновик llms.txt по sitemap | нет |
+| `launch_check.py` | чек-лист подключения: что уже есть в коде (теги подтверждения, счётчики, sitemap, OG, JSON-LD), что регистрирует разработчик, что нужно владельцу (`--site client\|self`, `--market`) | нет |
 
 `--allow-local` разрешает localhost и приватные адреса. Без флага скрипты к ним не ходят, это защита от SSRF.
 
@@ -88,6 +91,12 @@ python3 -I $SK/score.py --audit seo-audit/audit-data.json --psi seo-audit/psi.js
    - упоминания бренда: Википедия/Wikidata, Яндекс Бизнес, 2ГИС, отзовики, профильные форумы, Хабр/vc.ru/Дзен, Reddit;
    - для GEO: панель промтов из `assets/prompt-panel.md`, если пользователь готов прогнать её в ChatGPT, Perplexity и Алисе.
 4. Отчёт по `assets/report-template.md`. Измеренное отдельно от предположений. Каждая находка: что, где (URL), почему важно, как исправить, приоритет.
+
+## Как вести launch
+
+1. `launch_check.py URL --site client|self --market <профиль>`. Его вывод и есть каркас ответа: код, регистрация разработчика, доступ владельцу. Что уже стоит на сайте, помечено «пропусти».
+2. Код делай сам (как в fix). Кабинеты регистрирует пользователь, шаги и названия кнопок в `launch.md`.
+3. Пришли коды подтверждения или номер счётчика → вставь, задеплой после «да», запусти `launch_check` ещё раз.
 
 ## Правила
 

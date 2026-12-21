@@ -28,6 +28,7 @@ git clone https://github.com/qqwm1ka/seo-geo.git ~/.claude/skills/seo-geo
 python3 -I scripts/robots_check.py https://example.com
 python3 -I scripts/crawl_audit.py https://example.com --max-pages 20 --out audit-data.json
 python3 -I scripts/score.py --audit audit-data.json --market auto --out report.md
+python3 -I scripts/launch_check.py https://example.com --site client   # чек-лист подключения к Google, Яндексу и аналитике
 ```
 
 Скрипты по умолчанию только читают. Отправка в IndexNow, на переобход и в Bing работает лишь с флагом `--send`.
@@ -42,6 +43,6 @@ python3 -I scripts/score.py --audit audit-data.json --market auto --out report.m
 |---|---|
 | `SKILL.md` | режимы работы и правила |
 | `references/` | справочники по Google, Яндексу, GEO, рынкам, ссылкам |
-| `scripts/` | аудит, оценка, работа с API |
+| `scripts/` | аудит, оценка, чек-лист подключения, работа с API |
 | `assets/` | шаблоны отчёта, robots.txt и JSON-LD |
 | `evals/` | тестовые сценарии и три учебных сайта, один из них на китайском |
