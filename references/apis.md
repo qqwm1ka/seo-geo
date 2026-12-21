@@ -7,7 +7,6 @@
 | `PSI_API_KEY` | PageSpeed Insights (без ключа работает, но с жёстким лимитом) | нет |
 | `GSC_ACCESS_TOKEN` | Search Console API | для `gsc.py` |
 | `YANDEX_WEBMASTER_TOKEN` | Яндекс Вебмастер API | для `yandex_webmaster.py` |
-| `BING_WEBMASTER_KEY` | Bing Webmaster API | для `bing_webmaster.py` |
 
 ## PageSpeed Insights
 
@@ -36,19 +35,9 @@
 ## IndexNow
 
 - Ключ 8–128 символов `[a-zA-Z0-9-]`. Файл `https://site/{key}.txt` с текстом ключа в корне сайта.
-- `POST https://yandex.com/indexnow` (или `https://api.indexnow.org/indexnow`, `https://www.bing.com/indexnow`), JSON `{"host","key","keyLocation","urlList"}`, до 10 000 URL.
+- `POST https://yandex.com/indexnow`, JSON `{"host","key","keyLocation","urlList"}`, до 10 000 URL.
 - Ответы: 200/202 — принято; 400 — плохой запрос; 403 — ключ не найден; 422 — URL не с этого хоста; 429 — слишком часто.
 - Отправлять только новые и изменённые URL, а не весь сайт каждый день.
-
-## Bing Webmaster
-
-- bing.com/webmasters → добавить сайт (быстрее импортом из GSC) → Settings → API access → API key. Ключ один на пользователя и подходит ко всем его сайтам.
-- Важен не только ради Bing: на его индексе работают ChatGPT search и Copilot. Для международки и микса подключать обязательно.
-- Скрипт `bing_webmaster.py`: `sites`, `queries` (с `--striking` — позиции 5–20), `pages`, `traffic`, `crawl`, `url`, `keyword` (частоты Bing по стране и языку), `submit` (только с `--send`).
-- Эндпоинт `https://ssl.bing.com/webmaster/api.svc/json/<Метод>?apikey=…&siteUrl=…`, ответ в `{"d": …}`, даты вида `/Date(мс-0700)/` скрипт переводит в ISO.
-- Запросы и страницы обновляются раз в неделю, трафик — по дням, статистика обхода — за 6 месяцев.
-- `SubmitUrlBatch`: до 500 URL за раз и не больше дневной квоты (`quota`). Для обычной отправки проще IndexNow, он бесплатный и без квоты Bing.
-- Отчёта «AI Performance» (цитирования в Copilot) в публичном API на момент проверки (12.2026) не было, только в кабинете.
 
 ## Wordstat
 

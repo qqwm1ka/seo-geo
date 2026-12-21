@@ -11,7 +11,7 @@
 | RU | Google Business Profile | для тех, кто ищет в Google |
 | RU | отраслевые: Zoon, Яндекс Услуги, Профи, Flamp, отзовики ниши | дополнительные цитаты NAP и отзывы |
 | Мир | **Google Business Profile** | Local Pack, Карты, AI Overviews |
-| Мир | Apple Business Connect, Bing Places | Siri/Apple Maps, Copilot |
+| Мир | Apple Business Connect | Siri/Apple Maps |
 | Мир | Yelp, TripAdvisor, отраслевые каталоги | зависит от страны и ниши |
 
 ## Карточка: чек-лист

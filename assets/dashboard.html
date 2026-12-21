@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Статистика сайта</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --border: #e3e7ee;
+  --grid: #edf0f4;
+  --text: #191919;
+  --text-2: #5c6370;
+  --accent: #1e40af;
+  --s1: #257de0; /* Google */
+  --s2: #f47230; /* Яндекс */
+  --s3: #00b894; /* GEO */
+  --good: #127a23;
+  --bad: #c62f30;
+  --warn-bg: #fff6e0;
+  --warn-text: #7a4b00;
+  --radius: 10px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111214;
+    --surface: #191919;
+    --border: #2c2f34;
+    --grid: #25282d;
+    --text: #efefef;
+    --text-2: #a3a9b3;
+    --accent: #8fb3ff;
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --good: #3ccf55;
+    --bad: #f07374;
+    --warn-bg: #2e2510;
+    --warn-text: #f3cf7a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 18px; margin: 0 0 12px; font-weight: 600; }
+.sub { color: var(--text-2); margin: 0; font-size: 14px; }
+header { margin-bottom: 20px; }
+.grid { display: grid; gap: 12px; }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); margin-bottom: 16px; }
+.two { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); margin-bottom: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.card.wide { margin-bottom: 16px; }
+.tile .label { font-size: 14px; color: var(--text-2); margin: 0 0 6px; }
+.tile .value { font-size: 28px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; margin: 0; }
+.tile .delta { font-size: 13px; margin: 6px 0 0; color: var(--text-2); font-variant-numeric: tabular-nums; display: flex; gap: 6px; align-items: center; }
+.tile .delta.good { color: var(--good); }
+.tile .delta.bad { color: var(--bad); }
+.tile .delta svg { flex: none; }
+.tile .src { font-size: 12px; color: var(--text-2); margin: 8px 0 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; color: var(--text-2); margin: -4px 0 8px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; opacity: 0; transition: opacity .15s ease-out; }
+.tip.on { opacity: 1; }
+.tip b { display: block; margin-bottom: 2px; }
+.tip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-2); font-weight: 500; font-size: 13px; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+td.url { word-break: break-all; }
+.scroll { overflow-x: auto; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--accent); font-size: 14px; min-height: 32px; display: flex; align-items: center; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.empty { color: var(--text-2); font-size: 14px; margin: 0; }
+.note { font-size: 13px; color: var(--text-2); margin: 10px 0 0; }
+.warn { background: var(--warn-bg); color: var(--warn-text); border-radius: var(--radius); padding: 12px 16px; font-size: 14px; margin-bottom: 16px; }
+.warn ul { margin: 6px 0 0; padding-left: 18px; }
+.big { font-size: 32px; font-weight: 650; margin: 0; font-variant-numeric: tabular-nums; }
+footer { color: var(--text-2); font-size: 13px; margin-top: 24px; }
+@media (max-width: 480px) { .tile .value { font-size: 24px; } main { padding-top: 16px; } }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+@media (forced-colors: active) { .legend i, .tip i { forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"><p class="empty">Загружаю данные…</p></main>
+<script>window.__METRICS__ = /*METRICS*/null;</script>
+<script>
+(function () {
+  "use strict";
+  var NF = new Intl.NumberFormat("ru-RU");
+  var NF1 = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+  var COMPACT = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
+  var SERIES = { google: "var(--s1)", yandex: "var(--s2)", visits: "var(--s1)", geo: "var(--s3)" };
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) { if (k === "text") n.textContent = attrs[k]; else if (k === "html") n.innerHTML = attrs[k]; else n.setAttribute(k, attrs[k]); }
+    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function fmt(v, id) {
+    if (v === null || v === undefined || isNaN(v)) return "нет данных";
+    if (id === "g_pos") return NF1.format(v);
+    return Math.abs(v) >= 100000 ? COMPACT.format(v) : NF.format(Math.round(v));
+  }
+  function ddmm(d) { var p = String(d).split("-"); return p.length === 3 ? p[2] + "." + p[1] : d; }
+  function dmy(d) { var p = String(d).split("-"); return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : d; }
+
+  function trendIcon(up) {
+    var s = svgEl("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true" });
+    s.appendChild(svgEl("path", { d: up ? "M6 2 L11 9 L1 9 Z" : "M6 10 L11 3 L1 3 Z", fill: "currentColor" }));
+    return s;
+  }
+
+  function tile(k, days) {
+    var box = el("div", { class: "card tile" });
+    box.appendChild(el("p", { class: "label", text: k.label }));
+    box.appendChild(el("p", { class: "value", text: fmt(k.value, k.id) }));
+    if (k.prev !== null && k.prev !== undefined) {
+      var diff = k.value - k.prev, cls = "delta", txt;
+      if (diff === 0) txt = "без изменений к прошлым " + days + " дням";
+      else {
+        var better = k.better === "down" ? diff < 0 : diff > 0;
+        cls += better ? " good" : " bad";
+        var amount = k.id === "g_pos" ? NF1.format(Math.abs(diff)) :
+          (k.prev ? NF.format(Math.round(Math.abs(diff) / k.prev * 100)) + "%" : NF.format(Math.abs(Math.round(diff))));
+        txt = (diff > 0 ? "+" : "−") + amount + " к прошлым " + days + " дням, " + (better ? "лучше" : "хуже");
+      }
+      var d = el("p", { class: cls });
+      if (diff !== 0) d.appendChild(trendIcon(diff > 0));
+      d.appendChild(el("span", { text: txt }));
+      box.appendChild(d);
+    }
+    box.appendChild(el("p", { class: "src", text: k.source }));
+    return box;
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 4;
+    var e = Math.pow(10, Math.floor(Math.log10(v))), m = v / e;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * e;
+  }
+
+  function lineChart(host, dates, lines, opts) {
+    opts = opts || {};
+    var wrap = el("div", { class: "chart", tabindex: "0", role: "img", "aria-label": opts.label || "График" });
+    var tip = el("div", { class: "tip", role: "status" });
+    wrap.appendChild(tip);
+    host.appendChild(wrap);
+    var idx = -1, geom = null;
+    function draw() {
+      var W = Math.max(280, wrap.clientWidth), H = opts.height || 240;
+      var pad = { l: 44, r: opts.endLabels ? 78 : 12, t: 10, b: 26 };
+      var maxV = opts.max || niceMax(Math.max.apply(null, lines.map(function (l) { return Math.max.apply(null, l.values.concat([0])); })));
+      var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+      var x = function (i) { return pad.l + (dates.length < 2 ? iw / 2 : i * iw / (dates.length - 1)); };
+      var y = function (v) { return pad.t + ih - (v / maxV) * ih; };
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, "aria-hidden": "true" });
+      for (var t = 0; t <= 4; t++) {
+        var v = maxV * t / 4, yy = y(v);
+        svg.appendChild(svgEl("line", { x1: pad.l, x2: W - pad.r, y1: yy, y2: yy, stroke: "var(--grid)", "stroke-width": 1 }));
+        var lab = svgEl("text", { x: pad.l - 8, y: yy + 4, "text-anchor": "end", "font-size": 12, fill: "var(--text-2)" });
+        lab.textContent = fmt(v); svg.appendChild(lab);
+      }
+      var step = Math.max(1, Math.ceil(dates.length / Math.max(2, Math.floor(iw / 70))));
+      dates.forEach(function (d, i) {
+        if (i % step && i !== dates.length - 1) return;
+        var tx = svgEl("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle", "font-size": 12, fill: "var(--text-2)" });
+        tx.textContent = ddmm(d); svg.appendChild(tx);
+      });
+      lines.forEach(function (l) {
+        var dPath = l.values.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v || 0).toFixed(1); }).join(" ");
+        svg.appendChild(svgEl("path", { d: dPath, fill: "none", stroke: l.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+        if (dates.length === 1) svg.appendChild(svgEl("circle", { cx: x(0), cy: y(l.values[0] || 0), r: 4, fill: l.color }));
+      });
+      if (opts.endLabels) {
+        var ends = lines.map(function (l) { return { l: l, y: y(l.values[l.values.length - 1] || 0) }; }).sort(function (a, b) { return a.y - b.y; });
+        for (var i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+        ends.forEach(function (e) {
+          var tx = svgEl("text", { x: W - pad.r + 8, y: e.y + 4, "font-size": 12, fill: "var(--text)" });
+          tx.textContent = e.l.label + " " + fmt(e.l.values[e.l.values.length - 1]); svg.appendChild(tx);
+        });
+      }
+      var cross = svgEl("line", { x1: 0, x2: 0, y1: pad.t, y2: pad.t + ih, stroke: "var(--text-2)", "stroke-width": 1, opacity: 0 });
+      svg.appendChild(cross);
+      var dots = lines.map(function (l) { var c = svgEl("circle", { r: 4.5, fill: l.color, stroke: "var(--surface)", "stroke-width": 2, opacity: 0 }); svg.appendChild(c); return c; });
+      var old = wrap.querySelector("svg"); if (old) wrap.removeChild(old);
+      wrap.insertBefore(svg, tip);
+      geom = { x: x, y: y, W: W, pad: pad, iw: iw, cross: cross, dots: dots };
+      if (idx >= 0) show(idx);
+    }
+    function show(i) {
+      if (!geom || i < 0 || i >= dates.length) return;
+      idx = i;
+      var px = geom.x(i);
+      geom.cross.setAttribute("x1", px); geom.cross.setAttribute("x2", px); geom.cross.setAttribute("opacity", 0.5);
+      tip.innerHTML = "";
+      tip.appendChild(el("b", { text: dmy(dates[i]) }));
+      lines.forEach(function (l, k) {
+        geom.dots[k].setAttribute("cx", px); geom.dots[k].setAttribute("cy", geom.y(l.values[i] || 0)); geom.dots[k].setAttribute("opacity", 1);
+        var row = el("div"); var sw = el("i"); sw.style.background = l.color;
+        row.appendChild(sw); row.appendChild(document.createTextNode(l.label + ": " + fmt(l.values[i]))); tip.appendChild(row);
+      });
+      tip.classList.add("on");
+      var scale = wrap.clientWidth / geom.W, left = px * scale + 12;
+      if (left + tip.offsetWidth > wrap.clientWidth) left = px * scale - tip.offsetWidth - 12;
+      tip.style.left = Math.max(0, left) + "px"; tip.style.top = "8px";
+    }
+    function hide() { idx = -1; tip.classList.remove("on"); if (geom) { geom.cross.setAttribute("opacity", 0); geom.dots.forEach(function (d) { d.setAttribute("opacity", 0); }); } }
+    wrap.addEventListener("pointermove", function (ev) {
+      if (!geom) return;
+      var r = wrap.getBoundingClientRect(), px = (ev.clientX - r.left) * geom.W / r.width;
+      var i = Math.round((px - geom.pad.l) / (geom.iw / Math.max(1, dates.length - 1)));
+      show(Math.min(dates.length - 1, Math.max(0, i)));
+    });
+    wrap.addEventListener("pointerleave", hide);
+    wrap.addEventListener("blur", hide);
+    wrap.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowRight") { show(Math.min(dates.length - 1, idx + 1)); ev.preventDefault(); }
+      else if (ev.key === "ArrowLeft") { show(Math.max(0, idx < 0 ? dates.length - 1 : idx - 1)); ev.preventDefault(); }
+      else if (ev.key === "Escape") hide();
+    });
+    draw();
+    if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(wrap);
+    else window.addEventListener("resize", draw);
+  }
+
+  function legend(lines) {
+    var lg = el("div", { class: "legend" });
+    lines.forEach(function (l) { var s = el("span"); var i = el("i"); i.style.background = l.color; s.appendChild(i); s.appendChild(document.createTextNode(l.label)); lg.appendChild(s); });
+    return lg;
+  }
+
+  function table(cols, rows) {
+    var t = el("table"), thead = el("thead"), tr = el("tr");
+    cols.forEach(function (c) { tr.appendChild(el("th", { scope: "col", class: c.num ? "n" : "", text: c.label })); });
+    thead.appendChild(tr); t.appendChild(thead);
+    var tb = el("tbody");
+    rows.forEach(function (r) {
+      var row = el("tr");
+      cols.forEach(function (c) { row.appendChild(el("td", { class: c.num ? "n" : c.cls || "", text: c.f ? c.f(r[c.key], r) : (r[c.key] === null || r[c.key] === undefined ? "—" : r[c.key]) })); });
+      tb.appendChild(row);
+    });
+    t.appendChild(tb);
+    return el("div", { class: "scroll" }, [t]);
+  }
+
+  function card(title, kids, cls) {
+    return el("section", { class: "card" + (cls ? " " + cls : "") }, [el("h2", { text: title })].concat(kids));
+  }
+
+  function render(m) {
+    var app = document.getElementById("app");
+    app.innerHTML = "";
+    document.title = "Статистика: " + (m.title || m.site || "сайт");
+    var days = m.days || 28;
+    var head = el("header", null, [
+      el("h1", { text: m.title || m.site || "Статистика сайта" }),
+      el("p", { class: "sub", text: (m.snapshot_mode ? "Снимок кабинетов" : "Последние " + days + " дней") + " · обновлено " + (m.updated || "") })
+    ]);
+    app.appendChild(head);
+
+    if (m.errors && m.errors.length) {
+      var w = el("div", { class: "warn", role: "note" }, [el("strong", { text: "Не всё удалось получить" })]);
+      var ul = el("ul"); m.errors.forEach(function (e) { ul.appendChild(el("li", { text: e })); });
+      w.appendChild(ul); app.appendChild(w);
+    }
+
+    if (m.kpi && m.kpi.length) {
+      var g = el("div", { class: "grid kpis" });
+      m.kpi.forEach(function (k) { g.appendChild(tile(k, days)); });
+      app.appendChild(g);
+    }
+
+    var lines = ((m.series && m.series.lines) || []).filter(function (l) { return l.values && l.values.some(function (v) { return v; }); })
+      .map(function (l) { return { label: l.label, values: l.values, color: SERIES[l.id] || "var(--s1)" }; });
+    if (lines.length) {
+      var c = card("Переходы из поиска по дням", []);
+      if (lines.length > 1) c.appendChild(legend(lines));
+      app.appendChild(c);
+      c.classList.add("wide");
+      lineChart(c, m.series.dates, lines, { label: "Переходы из поиска по дням: " + lines.map(function (l) { return l.label + " всего " + fmt(l.values.reduce(function (a, b) { return a + (b || 0); }, 0)); }).join(", "), endLabels: false });
+      var det = el("details", null, [el("summary", { text: "Показать таблицей" })]);
+      var cols = [{ key: "date", label: "Дата", f: dmy }].concat(lines.map(function (l, i) { return { key: "v" + i, label: l.label, num: true, f: function (v) { return fmt(v); } }; }));
+      det.appendChild(table(cols, m.series.dates.map(function (d, i) { var r = { date: d }; lines.forEach(function (l, k) { r["v" + k] = l.values[i]; }); return r; })));
+      c.appendChild(det);
+    }
+
+    var two = el("div", { class: "grid two" });
+    if (m.queries && m.queries.length) {
+      two.appendChild(card("Запросы, по которым приходят", [table([
+        { key: "query", label: "Запрос" }, { key: "engine", label: "Поиск" },
+        { key: "clicks", label: "Клики", num: true, f: function (v) { return fmt(v); } },
+        { key: "impressions", label: "Показы", num: true, f: function (v) { return fmt(v); } },
+        { key: "position", label: "Позиция", num: true, f: function (v) { return v === null || v === undefined ? "—" : NF1.format(v); } }
+      ], m.queries.slice(0, 20)), el("p", { class: "note", text: "Позиции 5–20 — ближайший резерв: эти страницы дорабатываем первыми." })]));
+    }
+    if (m.pages && m.pages.length) {
+      two.appendChild(card("Страницы, на которые приходят из Google", [table([
+        { key: "url", label: "Страница", cls: "url", f: function (v) { try { var u = new URL(v); return decodeURI(u.pathname) || "/"; } catch (e) { return v; } } },
+        { key: "clicks", label: "Клики", num: true, f: function (v) { return fmt(v); } },
+        { key: "impressions", label: "Показы", num: true, f: function (v) { return fmt(v); } }
+      ], m.pages.slice(0, 15))]));
+    }
+    if (two.children.length) app.appendChild(two);
+
+    var two2 = el("div", { class: "grid two" });
+    var scores = (m.scores || []).filter(function (s) { return s.date; });
+    if (scores.length) {
+      var sc = card("Оценки сайта", []);
+      var sl = [{ key: "google", label: "Google", color: "var(--s1)" }, { key: "yandex", label: "Яндекс", color: "var(--s2)" }, { key: "geo", label: "Нейросети", color: "var(--s3)" }]
+        .filter(function (s) { return scores.some(function (r) { return r[s.key] !== undefined; }); })
+        .map(function (s) { return { label: s.label, color: s.color, values: scores.map(function (r) { return r[s.key] || 0; }) }; });
+      if (scores.length > 1) { sc.appendChild(legend(sl)); lineChart(sc, scores.map(function (s) { return s.date; }), sl, { max: 100, height: 180, endLabels: true, label: "Оценки по замерам" }); }
+      sc.appendChild(table([{ key: "date", label: "Замер", f: dmy }, { key: "google", label: "Google", num: true }, { key: "yandex", label: "Яндекс", num: true }, { key: "geo", label: "Нейросети", num: true }], scores.slice().reverse().slice(0, 8)));
+      sc.appendChild(el("p", { class: "note", text: "Оценки 0–100 показывают, насколько сайт готов к поиску и нейросетям. Это не прогноз позиций." }));
+      two2.appendChild(sc);
+    }
+    var ai = m.ai || [], ais = m.ai_sessions || [];
+    if (ai.length || ais.length) {
+      var ac = card("Нейросети", []);
+      if (ai.length) {
+        var last = ai[ai.length - 1];
+        ac.appendChild(el("p", { class: "big", text: (last.mentioned || 0) + " из " + (last.asked || 0) }));
+        ac.appendChild(el("p", { class: "sub", text: "общих вопросов, где нейросети назвали сайт (замер " + dmy(last.date) + (last.engines ? ", " + last.engines : "") + ")" }));
+        if (ai.length > 1) ac.appendChild(table([{ key: "date", label: "Замер", f: dmy }, { key: "mentioned", label: "Назвали", num: true }, { key: "asked", label: "Вопросов", num: true }], ai.slice().reverse().slice(0, 6)));
+      }
+      if (ais.length) {
+        ac.appendChild(el("h2", { text: "Переходы из нейросетей", style: "margin-top:16px" }));
+        ac.appendChild(table([{ key: "source", label: "Откуда" }, { key: "sessions", label: "Визиты", num: true, f: function (v) { return fmt(v); } }], ais));
+      }
+      two2.appendChild(ac);
+    }
+    if (two2.children.length) app.appendChild(two2);
+
+    var snaps = m.snapshots || [];
+    if (snaps.length > 1) {
+      app.appendChild(card("По месяцам", [table([
+        { key: "date", label: "Снимок", f: dmy },
+        { key: "google", label: "Клики Google", num: true, f: function (v) { return v ? fmt(v.clicks) : "—"; } },
+        { key: "yandex", label: "Клики Яндекса", num: true, f: function (v) { return v ? fmt(v.clicks) : "—"; } },
+        { key: "visits_search", label: "Визиты из поиска", num: true, f: function (v) { return fmt(v); } },
+        { key: "leads", label: "Заявки", num: true, f: function (v) { return fmt(v); } }
+      ], snaps.slice().reverse())], "wide"));
+    }
+
+    if (!app.querySelector(".card")) {
+      app.appendChild(el("div", { class: "card" }, [el("p", { class: "empty", text: "Данных пока нет. Подключите кабинеты или добавьте первый снимок цифр, и здесь появится статистика." })]));
+    }
+    var srcs = (m.sources && m.sources.length) ? m.sources.join(", ") : (m.snapshot_mode ? "снимки кабинетов" : "файлы аудита");
+    app.appendChild(el("footer", { text: "Источники: " + srcs + ". Данные поисковиков приходят с задержкой в 2–3 дня." }));
+  }
+
+  if (window.__METRICS__) render(window.__METRICS__);
+  else fetch("metrics.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(render).catch(function () {
+      document.getElementById("app").innerHTML = "";
+      document.getElementById("app").appendChild(el("div", { class: "card" }, [el("p", { class: "empty", text: "Не удалось загрузить metrics.json. Обновите страницу или проверьте, что сборщик данных запускался." })]));
+    });
+})();
+</script>
+</body>
+</html>

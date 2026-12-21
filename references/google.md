@@ -67,7 +67,7 @@ CWV — слабый фактор-тайбрейкер, но плохой INP/LC
 
 ## Bing
 
-Отдельно стоит потому, что ChatGPT search и Copilot опираются на индекс Bing. Добавь сайт в Bing Webmaster Tools (можно импортом из GSC) и отправляй URL через IndexNow. Отчёт **AI Performance** (с 02.2026) показывает цитирования в Copilot и AI-сводках Bing, без кликов.
+Кабинет Bing Webmaster не заводим и в метрики не берём. Bingbot в robots.txt не закрываем: по индексу Bing ищут ChatGPT search и Copilot, пусть сайт там будет сам по себе.
 
 ## Источники
 

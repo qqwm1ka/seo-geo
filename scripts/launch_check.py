@@ -157,8 +157,7 @@ def check(url: str, allow_local: bool) -> dict:
         "sitemap_url": sm_url,
         "sitemap_status": sm.get("status"),
         "sitemap_urls": sm_count,
-        "verify": {"google": page.meta.get("google-site-verification"), "yandex": page.meta.get("yandex-verification"),
-                   "bing": page.meta.get("msvalidate.01")},
+        "verify": {"google": page.meta.get("google-site-verification"), "yandex": page.meta.get("yandex-verification")},
         "metrika": metrika_ids,
         "ga4": ga_ids,
         "google_tag": gtag_ids,
@@ -184,7 +183,6 @@ def ga_label(d: dict, missing: str) -> str:
 def checklist(d: dict, market: str, why: str, site: str) -> str:
     want_ya = market in ("cis", "mix")
     want_ga = market in ("intl", "mix")
-    want_bing = market in ("intl", "mix")
     multi = len(d["hreflang"]) > 0
     counters = bool(d["metrika"] or d["ga4"] or d["google_tag"])
     L = [f"## Подключение сайта {d['url']}", "",
@@ -205,9 +203,6 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
     ]
     if want_ya or d["verify"]["yandex"]:
         items.append((bool(d["verify"]["yandex"]), "мета-тег подтверждения Яндекса" + ("" if d["verify"]["yandex"] else ": вставлю, когда пришлёшь код")))
-    if want_bing:
-        items.append((True if d["verify"]["bing"] else "skip" if d["verify"]["google"] else False,
-                      "подтверждение Bing" + ("" if d["verify"]["bing"] else ": можно не ставить, если импортируешь сайт из Search Console")))
     if want_ya or d["metrika"]:
         items.append((bool(d["metrika"]), "счётчик Метрики" + (f" ({', '.join(d['metrika'])})" if d["metrika"] else ": поставлю, когда пришлёшь номер")))
     if want_ga or d["ga4"] or d["google_tag"]:
@@ -219,7 +214,8 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
 
     L += ["", "### 2. Регистрируешь ты (разработчик)", "",
           "Свой сайт или уже регистрировал — пропусти сделанное. «Уже есть на сайте» значит: проверь, что сайт есть в **твоём** кабинете, тогда пропускай.", ""]
-    steps = [("skip", "Google-аккаунт и Яндекс ID: пропусти, если есть. Один на все сайты.")]
+    acc = "Google-аккаунт и Яндекс ID" if want_ya else "Google-аккаунт"
+    steps = [("skip", f"{acc}: пропусти, если есть. Один на все сайты.")]
     g = d["verify"]["google"]
     steps.append(("skip" if g else False, "Search Console: " + ("тег подтверждения уже есть на сайте" if g else
                   "https://search.google.com/search-console → «Добавить ресурс» → «Ресурс с префиксом в URL» → «Тег HTML» → пришли content")))
@@ -227,8 +223,6 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
         y = d["verify"]["yandex"]
         steps.append(("skip" if y else False, "Яндекс Вебмастер: " + ("тег подтверждения уже есть на сайте" if y else
                       "https://webmaster.yandex.ru → «Добавить сайт» → «Мета-тег» → пришли content")))
-    if want_bing:
-        steps.append(("skip" if d["verify"]["bing"] else False, "Bing Webmaster: https://www.bing.com/webmasters → добавить сайт или импортировать из Search Console"))
     if want_ya:
         steps.append(("skip" if d["metrika"] else False, "Яндекс Метрика: " + (f"счётчик {', '.join(d['metrika'])} уже стоит" if d["metrika"] else
                       "https://metrika.yandex.ru → «Добавить счётчик» → пришли номер")))
@@ -246,7 +240,8 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
     if site == "self":
         L.append("Сайт свой: пропусти. Статистика уже в твоих кабинетах.")
     else:
-        L += ["Владельцу нужны только Google-аккаунт и Яндекс ID. Пусть пришлёт почту Google и логин Яндекса, "
+        L += [("Владельцу нужны только Google-аккаунт и Яндекс ID. Пусть пришлёт почту Google и логин Яндекса, " if want_ya else
+               "Владельцу нужен только Google-аккаунт. Пусть пришлёт почту Google, ") +
               "регистрировать сайт ему не надо. Ты выдаёшь доступ на просмотр:", "",
               "| Сервис | Где | Роль |", "|---|---|---|",
               "| Search Console | «Настройки» → «Пользователи и разрешения» → «Добавить пользователя» | «Пользователь с правом ограниченного доступа» |"]
@@ -255,9 +250,8 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
                   "| Яндекс Метрика | «Настройки» → «Доступ» → «Добавить пользователя» | «Только просмотр» |"]
         if want_ga:
             L.append("| Google Analytics 4 | «Администратор» → «Управление доступом к ресурсу» → «+» | Viewer (только просмотр) |")
-        if want_bing:
-            L.append("| Bing Webmaster | управление пользователями | только чтение (проверь в интерфейсе) |")
-        L += ["", "Хочет полный контроль или сдаёшь проект — передай владение (`references/launch.md`, «Кому принадлежат кабинеты»)."]
+        L += ["", "Хочет полный контроль или сдаёшь проект — передай владение (`references/launch.md`, «Кому принадлежат кабинеты»).",
+              "Не хочет ходить по кабинетам — своя админка на сайте со всеми цифрами, снимок раз в месяц или отчёт (`references/owner-dashboard.md`)."]
     L += ["", "### 4. Проверка", "", "Когда вставлю коды и задеплою, запусти этот скрипт ещё раз: все пункты блока 1 должны стать [x]."]
     return "\n".join(L) + "\n"
 

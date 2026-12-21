@@ -255,6 +255,28 @@ class Scorer:
                       'Описательный alt у контентных картинок, alt="" у декоративных.', ex)
         return 1 - miss / total
 
+    def images_extra(self):
+        """Findings only: weight, format, dimensions, lazy first image. Not part of the scores."""
+        heavy = [w for w in self.a.get("image_weights", []) if w.get("bytes", 0) > 300 * 1024]
+        if heavy:
+            self.find("P2", "скорость", ["google", "yandex"], f"Тяжёлые картинки больше 300 КБ ({len(heavy)})",
+                      "Сжать и отдавать в WebP или AVIF нужного размера (srcset); 100–200 КБ для большой картинки обычно хватает.",
+                      [f"{w['url']}: {w['bytes'] // 1024} КБ" for w in sorted(heavy, key=lambda w: -w["bytes"])])
+        total = sum(p.get("images", {}).get("total", 0) for p in self.ok)
+        legacy = sum(p.get("images", {}).get("legacy_format", 0) for p in self.ok)
+        if total >= 3 and legacy / total > 0.5:
+            self.find("P3", "скорость", ["google", "yandex"], f"Картинки в JPEG и PNG без WebP или AVIF ({legacy} из {total})",
+                      "Добавить WebP или AVIF через <picture> или srcset: файлы обычно легче на 25–50%.")
+        no_dims = [p for p in self.ok if p.get("images", {}).get("no_dimensions", 0) >= 3]
+        if no_dims:
+            self.find("P3", "скорость", ["google"], "Картинки без width и height",
+                      "Указать width и height (или aspect-ratio), чтобы вёрстка не прыгала при загрузке (CLS).",
+                      [f"{p['url']}: {p['images']['no_dimensions']} шт." for p in no_dims])
+        lazy = [p["url"] for p in self.ok if p.get("images", {}).get("first_lazy")]
+        if lazy:
+            self.find("P3", "скорость", ["google"], "Первая картинка страницы с loading=\"lazy\"",
+                      "Если это главная картинка первого экрана, убрать lazy и добавить fetchpriority=\"high\": так быстрее LCP.", lazy)
+
     def og(self):
         bad = [p for p in self.idx if not (p.get("og", {}).get("title") and p.get("og", {}).get("image"))]
         if bad:
@@ -507,6 +529,7 @@ class Scorer:
         hl = r.hreflang()
         t_ok, t_uni, d_ok, h1, alt, og = r.title_ok(), r.title_unique(), r.desc_ok(), r.h1_one(), r.alt(), r.og()
         r.templates()
+        r.images_extra()
         thin, htmlc, stuff = r.not_thin(), r.html_content(), r.stuffing()
         sh, sv, bc = r.schema_home(), r.schema_valid(), r.breadcrumbs()
         lab, field = r.psi_lab(), r.psi_field()
@@ -563,7 +586,7 @@ class Scorer:
 PRIO_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
-MARKETS = {"intl": "международка (Google, Bing, AI)", "cis": "СНГ (Яндекс + Google, AI)", "mix": "микс (СНГ + зарубежье)"}
+MARKETS = {"intl": "международка (Google, AI)", "cis": "СНГ (Яндекс + Google, AI)", "mix": "микс (СНГ + зарубежье)"}
 
 
 CONF = {"high": "высокая", "medium": "средняя", "low": "низкая"}
@@ -698,7 +721,7 @@ def main() -> None:
     ap.add_argument("--psi")
     ap.add_argument("--type", default="auto", choices=["auto", "commercial", "info"])
     ap.add_argument("--market", default="auto", choices=["auto", "intl", "cis", "mix"],
-                    help="intl — Google/Bing/AI; cis — Яндекс+Google/AI; mix — всё; auto — угадать по audit market_hint "
+                    help="intl — Google/AI; cis — Яндекс+Google/AI; mix — всё; auto — угадать по audit market_hint "
                          "(references/markets.md)")
     ap.add_argument("--out", help="report.md")
     ap.add_argument("--json", help="scores.json")

@@ -32,10 +32,10 @@ GEO (он же AEO, LLMO) — это работа над тем, чтобы AI-�
 
 ### ChatGPT search, Perplexity, Claude, Copilot
 
-- ChatGPT search опирается на свой краулер OAI-SearchBot и индекс Bing. Отсюда важность Bing Webmaster и IndexNow.
+- ChatGPT search опирается на свой краулер OAI-SearchBot и индекс Bing. Поэтому OAI-SearchBot и Bingbot не закрываем; кабинет Bing не заводим.
 - Perplexity: собственный индекс (PerplexityBot), любит свежие страницы, списки и таблицы, форумы и Reddit.
 - Claude: Claude-SearchBot для индекса, Claude-User для запросов пользователя.
-- Copilot: индекс Bing, отчёт AI Performance в Bing Webmaster.
+- Copilot: индекс Bing.
 
 ## Боты и robots.txt
 
@@ -96,7 +96,7 @@ AI-ответы опираются на консенсус источников.
 
 ## Как измерять
 
-1. **Официальные отчёты** (бесплатно): GSC → Generative AI performance, Bing Webmaster → AI Performance, Вебмастер → Видимость в Алисе AI.
+1. **Официальные отчёты** (бесплатно): GSC → Generative AI performance, Вебмастер → Видимость в Алисе AI.
 2. **Переходы** в аналитике (`analytics.md`): chatgpt.com, perplexity.ai, gemini.google.com, copilot.microsoft.com, claude.ai, alice.yandex.ru / ya.ru.
 3. **Панель промтов** (`assets/prompt-panel.md`): 10–15 нейтральных промтов без названия бренда, прогон раз в месяц в каждом движке. Считаем долю ответов с упоминанием и с цитированием, всегда со знаменателем («4 из 15»). Брендовые промты в доли не входят.
 4. **Логи сервера**: заходы OAI-SearchBot, PerplexityBot, Claude-SearchBot, ChatGPT-User. Рост ChatGPT-User означает, что сайт открывают в разговорах.

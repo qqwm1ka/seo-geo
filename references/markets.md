@@ -4,9 +4,9 @@
 
 ## Международка (`--market intl`)
 
-**Поисковики и AI.** Google — основной. Bing тоже обязателен: на его индексе работают ChatGPT search и Copilot. AI-ответы: Google AI Overviews и AI Mode, ChatGPT, Perplexity, Gemini, Copilot, Claude. Если целевая страна — Корея (Naver), Китай (Baidu) или Чехия (Seznam), это отдельная задача со своими правилами.
+**Поисковики и AI.** Только Google, Яндекс не нужен. Bing кабинетом не ведём, Bingbot не закрываем. AI-ответы: Google AI Overviews и AI Mode, ChatGPT, Perplexity, Gemini, Copilot, Claude. Если целевая страна — Корея (Naver), Китай (Baidu) или Чехия (Seznam), это отдельная задача со своими правилами.
 
-**Читать:** `google.md`, `geo.md`, `content.md`, `keywords.md` (кроме Wordstat), `local.md` (GBP, Apple, Bing Places).
+**Читать:** `google.md`, `geo.md`, `content.md`, `keywords.md` (кроме Wordstat), `local.md` (GBP, Apple).
 
 **Семантика (бесплатно):**
 - Search Console: позиции 5–20, каннибализация (`gsc.py`).
@@ -14,7 +14,6 @@
 - Google Trends — сезонность и сравнение формулировок.
 - Подсказки: `suggest.py "query" --engine google --lang en --gl us`.
 - People Also Ask, Reddit, Quora, отзывы на G2/Capterra/Amazon — живые формулировки вопросов.
-- Bing Webmaster → Keyword Research или `bing_webmaster.py keyword --q "query" --country us --language en-US`; запросы сайта — `bing_webmaster.py queries --striking`.
 
 **Контент.** Пишет носитель или текст проходит редактуру носителем. Варианты US/UK — по стране. Цены в местной валюте. E-E-A-T важнее объёма.
 
@@ -27,11 +26,11 @@
 
 Покупные ссылки без `rel="sponsored"` нарушают правила Google. Биржи из `offpage.md` для этого рынка не подходят.
 
-**Локальное:** Google Business Profile, Apple Business Connect, Bing Places, Yelp, TripAdvisor и отраслевые каталоги страны.
+**Локальное:** Google Business Profile, Apple Business Connect, Yelp, TripAdvisor и отраслевые каталоги страны.
 
 **Аналитика и закон:**
 - GA4 с Consent Mode v2 и баннером согласия до загрузки тегов. В ЕС и Великобритании действует GDPR, в Калифорнии CCPA/CPRA. Лёгкая альтернатива — Plausible или Umami.
-- Кабинеты: Search Console и Bing Webmaster обязательно.
+- Кабинеты: Search Console и GA4. Вебмастер и Метрика не нужны.
 - Политика конфиденциальности и cookie policy на сайте.
 
 **Техничка:**
@@ -91,7 +90,7 @@
 
 **Оптимизация:** каждая версия живёт по своему профилю: русская по «СНГ», англоязычная по «Международке». Семантика, ссылки, площадки и AI-движки берутся из соответствующего раздела выше.
 
-**Кабинеты:** Search Console (обе версии), Вебмастер (русская версия, регион), Bing Webmaster (англоязычная).
+**Кабинеты:** Search Console (обе версии), Вебмастер (русская версия, регион).
 
 **Аналитика:** Метрика для RU-части и GA4 с согласием или Umami для зарубежной. Можно одну систему на весь сайт, но с учётом законов обоих рынков (`analytics.md`).
 

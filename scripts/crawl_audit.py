@@ -431,6 +431,14 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
     imgs = p.images
     missing_alt = [i.get("src", "")[:120] for i in imgs if "alt" not in i]
     no_dims = sum(1 for i in imgs if not (i.get("width") and i.get("height")))
+    legacy = sum(1 for i in imgs if re.search(r"\.(jpe?g|png|gif|bmp)(\?|$)", i.get("src", ""), re.I)
+                 and not re.search(r"\.(webp|avif)\b", i.get("srcset", ""), re.I))
+    first_lazy = bool(imgs) and imgs[0].get("loading", "").lower() == "lazy"
+    img_urls = []
+    for i in imgs:
+        src = (i.get("src") or "").strip()
+        if src and not src.startswith("data:"):
+            img_urls.append(urllib.parse.urljoin(url, src))
     # mixed content
     mixed = []
     if base.startswith("https://"):
@@ -484,7 +492,8 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
         "twitter_card": meta_value(metas, name="twitter:card"),
         "jsonld": jl,
         "images": {"total": len(imgs), "missing_alt": len(missing_alt), "missing_alt_examples": missing_alt[:5],
-                   "no_dimensions": no_dims},
+                   "no_dimensions": no_dims, "legacy_format": legacy, "first_lazy": first_lazy,
+                   "urls": list(dict.fromkeys(img_urls))[:15]},
         "links": {"internal": len(internal), "external": external, "social": social},
         "word_count": wc, "template_words": count_words(" ".join(p.template_parts)), "scripts": p.scripts, "js_shell": js_shell, "root_ids": p.root_ids,
         "mixed_content": mixed,
@@ -556,6 +565,7 @@ def main() -> None:
     ap.add_argument("--delay", type=float, default=0.3, help="пауза между запросами, сек")
     ap.add_argument("--allow-local", action="store_true")
     ap.add_argument("--no-sitemap", action="store_true")
+    ap.add_argument("--seed", action="append", default=[], help="адрес, который обойти обязательно (категория, товар); можно несколько раз")
     ap.add_argument("--out")
     a = ap.parse_args()
 
@@ -612,7 +622,9 @@ def main() -> None:
     sitemap_set = set(sm["urls"])
 
     # crawl
-    queue = collections.deque([start] + [u for u in sm["urls"] if urllib.parse.urlsplit(u).netloc.lower() == host])
+    seeds = [urllib.parse.urljoin(start, u) for u in a.seed]
+    queue = collections.deque([start] + [u for u in seeds if urllib.parse.urlsplit(u).netloc.lower() == host]
+                              + [u for u in sm["urls"] if urllib.parse.urlsplit(u).netloc.lower() == host])
     seen, pages, skipped = set(), [], []
     inlinks = collections.defaultdict(set)
     while queue and len(pages) < a.max_pages:
@@ -685,6 +697,18 @@ def main() -> None:
                 blocked_in_sitemap.append({"url": u, "bot": bot, "rule": rule_})
     data["sitemap_blocked"] = blocked_in_sitemap[:30]
     data["market_hint"] = market_hint(pages, host, data.get("lang_negotiation"))
+    # image weights: HEAD up to 40 unique images across the crawl
+    weights, seen_img = [], set()
+    for pg in pages:
+        for iu in (pg.get("images") or {}).get("urls", []):
+            if iu in seen_img or len(seen_img) >= 40:
+                continue
+            seen_img.add(iu)
+            r = _net.fetch(iu, method="HEAD", allow_local=a.allow_local, retries=0, timeout=8)
+            size = (r.get("headers") or {}).get("content-length")
+            if r.get("status") == 200 and size and size.isdigit():
+                weights.append({"url": iu, "bytes": int(size), "type": (r.get("headers") or {}).get("content-type", "")})
+    data["image_weights"] = weights
     _net.dump(data, a.out)
 
 
