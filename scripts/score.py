@@ -165,7 +165,8 @@ class Scorer:
     def lang_viewport(self):
         bad = [p for p in self.ok if not p.get("lang") or not p.get("viewport")]
         if bad:
-            self.find("P2", "техничка", ["google", "yandex"], "Нет lang у html или meta viewport",
+            what = [n for n, k in (("lang у html", "lang"), ("meta viewport", "viewport")) if any(not p.get(k) for p in bad)]
+            self.find("P2", "техничка", ["google", "yandex"], f"Нет {' и '.join(what)} ({len(bad)} стр.)",
                       'Добавить <html lang="ru"> (или нужный язык) и <meta name="viewport" content="width=device-width, initial-scale=1">.',
                       [p["url"] for p in bad])
         return ratio(self.ok, lambda p: p.get("lang") and p.get("viewport"))
@@ -276,6 +277,63 @@ class Scorer:
         if lazy:
             self.find("P3", "скорость", ["google"], "Первая картинка страницы с loading=\"lazy\"",
                       "Если это главная картинка первого экрана, убрать lazy и добавить fetchpriority=\"high\": так быстрее LCP.", lazy)
+
+    def linking(self):
+        """Findings only: internal links as a graph. Not part of the scores."""
+        g = self.a.get("link_graph") or {}
+        rows = g.get("pages", [])
+        if len(rows) < 2:
+            return
+        lv = g.get("lang_versions", {})
+        lang_gap = lv.get("pages_with_alternates", 0) >= 2 and lv.get("pages_linking_them", 0) == 0
+        home_lang = next((r["lang"] for r in rows if r["url"] == g.get("start")), "")
+        lost = [r for r in rows if r["depth"] is None]
+        if lang_gap:
+            other = [r for r in lost if r["lang"] and r["lang"] != home_lang]
+            tail = f": до {len(other)} стр. не дойти по ссылкам" if other and g.get("complete") else ""
+            self.find("P2", "перелинковка", ["google", "yandex", "geo"], f"Языковые версии не связаны обычными ссылками{tail}",
+                      "Сделать переключатель языка ссылками <a href> на ту же страницу в другом языке. Список <select>, кнопка или onclick "
+                      "роботу не ссылка: страницы находятся через sitemap и hreflang, но веса от других версий не получают.",
+                      [r["url"] for r in other] or lv.get("examples"))
+            lost = [r for r in lost if r not in other]
+        zero = [r for r in rows if r["inlinks"] == 0 and r["url"] != g.get("start")]
+        if len(rows) >= 10 and len(zero) >= len(rows) / 2:
+            self.find("P2", "перелинковка", ["google", "yandex", "geo"], f"В исходном HTML нет ссылок на большинство страниц ({len(zero)} из {len(rows)} обойдённых)",
+                      "Похоже, каталог или меню рисует JavaScript. Отдавать ссылки <a href> сразу в HTML: иначе товары и статьи находятся только через "
+                      "sitemap, а роботы нейросетей их не увидят." + ("" if g.get("complete") else " Обход неполный: подтвердить с большим --max-pages."),
+                      [r["url"] for r in zero])
+            lost = [r for r in lost if r["inlinks"] > 0]
+        if not g.get("complete"):
+            self.find("P3", "перелинковка", ["google", "yandex"], "Перелинковка проверена не полностью",
+                      "Обход упёрся в лимит страниц. Запустить crawl_audit с большим --max-pages, тогда будут видны страницы без ссылок.")
+            return
+        orphans = [r for r in lost if r["inlinks"] == 0]
+        if orphans:
+            self.find("P2", "перелинковка", ["google", "yandex", "geo"], f"На страницы нет ни одной внутренней ссылки ({len(orphans)})",
+                      "Сослаться из меню, раздела или близких по теме статей. Если страница не нужна — убрать её из sitemap.",
+                      [r["url"] for r in orphans])
+        island = [r for r in lost if r["inlinks"] > 0]
+        if island:
+            self.find("P2", "перелинковка", ["google", "yandex", "geo"], f"До страниц нельзя дойти с главной ({len(island)})",
+                      "Страницы ссылаются только друг на друга. Поставить ссылку на раздел с главной или из меню.", [r["url"] for r in island])
+        deep = [r for r in rows if (r["depth"] or 0) > 3]
+        if deep:
+            self.find("P3", "перелинковка", ["google", "yandex"], f"Страницы дальше трёх кликов от главной ({len(deep)})",
+                      "Важные поднять ближе: ссылка с главной, из раздела или блока «похожие».",
+                      [f"{r['url']} (кликов: {r['depth']})" for r in sorted(deep, key=lambda r: -r["depth"])])
+        generic = [r for r in rows if r["generic_only"]]
+        if generic:
+            self.find("P3", "перелинковка", ["google", "yandex"], f"На страницу ссылаются только словами «подробнее» и подобными ({len(generic)})",
+                      "Писать в тексте ссылки, что на странице: «Цены на лендинги», а не «Подробнее».",
+                      [f"{r['url']} («{'», «'.join(r['anchors'][:2])}»)" for r in generic])
+
+    def video(self):
+        """Finding only: a page with a real video but without VideoObject."""
+        bad = [p for p in self.idx if p.get("video", {}).get("embeds") and not p["video"].get("schema")]
+        if bad:
+            self.find("P3", "schema", ["google"], f"Видео на странице без разметки VideoObject ({len(bad)})",
+                      "Добавить JSON-LD из assets/schema/videoobject.json (название, превью, дата). Подробнее: references/video.md.",
+                      [p["url"] for p in bad])
 
     def og(self):
         bad = [p for p in self.idx if not (p.get("og", {}).get("title") and p.get("og", {}).get("image"))]
@@ -530,6 +588,8 @@ class Scorer:
         t_ok, t_uni, d_ok, h1, alt, og = r.title_ok(), r.title_unique(), r.desc_ok(), r.h1_one(), r.alt(), r.og()
         r.templates()
         r.images_extra()
+        r.linking()
+        r.video()
         thin, htmlc, stuff = r.not_thin(), r.html_content(), r.stuffing()
         sh, sv, bc = r.schema_home(), r.schema_valid(), r.breadcrumbs()
         lab, field = r.psi_lab(), r.psi_field()
@@ -679,6 +739,14 @@ def render(audit, psi, res, findings, prev=None) -> str:
             if f.get("detail"):
                 L.append(f"  - Детали: {f['detail'][:300]}")
         L.append("")
+    g = audit.get("link_graph") or {}
+    if len(g.get("pages", [])) > 1 and g.get("complete"):
+        L += ["## Перелинковка", "", "Слабые места сверху: сколько страниц ссылается и сколько кликов от стартовой.", "",
+              "| Страница | Ссылаются страниц | Кликов от главной | Текст ссылок |", "|---|---|---|---|"]
+        for r in [x for x in g["pages"] if x["url"] != g.get("start")][:10]:
+            anchors = "; ".join(r["anchors"][:2]).replace("|", "/") or "нет"
+            L.append(f"| {r['url']} | {r['inlinks']} | {r['depth'] if r['depth'] is not None else 'не дойти'} | {anchors} |")
+        L.append("")
     rb = audit.get("robots", {})
     L += ["## Доступ ботов (robots.txt)", "", f"robots.txt: код {rb.get('status')}, режим {rb.get('mode')}, "
           f"{rb.get('size_bytes')} байт. llms.txt: {'есть' if rb.get('llms_txt', {}).get('present') else 'нет'}.", "",
@@ -728,6 +796,8 @@ def main() -> None:
     ap.add_argument("--history", help="seo-audit/history.jsonl: показать изменение с прошлого замера и дописать этот")
     a = ap.parse_args()
     audit = json.load(open(a.audit, encoding="utf-8"))
+    if not any(p.get("status") for p in audit.get("pages", [])):
+        sys.exit("В аудите нет ни одной открывшейся страницы: оценивать нечего, в историю ничего не записано")
     psi = json.load(open(a.psi, encoding="utf-8")) if a.psi else None
     hint = None
     if a.market == "auto":

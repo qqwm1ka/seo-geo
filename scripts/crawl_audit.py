@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _net  # noqa: E402
 import robots_check  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|avif|svg|ico|pdf|zip|rar|7z|mp4|webm|mp3|wav|woff2?|ttf|otf|css|js|json|xml|txt|gz|exe|dmg|apk)$", re.I)
 QUESTION_START = re.compile(r"^(как|что|почему|зачем|сколько|когда|где|какой|какая|какие|каких|чем|можно ли|нужно ли|стоит ли|кто|"
                             r"how|what|why|when|where|which|who|can|is|are|does|do|should|will)\b", re.I)
@@ -77,6 +77,10 @@ GENERIC_TLD = {"com", "net", "org", "io", "dev", "app", "ai", "me", "co", "info"
                "store", "shop", "pro", "tv", "gg", "cc", "page", "studio", "agency", "digital", "cloud", "space", "club"}
 HTML_LANG_RX = re.compile(r"<html[^>]*?\blang=[\"']?([\w-]+)", re.I)
 CYR_RX = re.compile(r"[\u0400-\u04FF]")
+VIDEO_HOST_RX = re.compile(r"(youtube(-nocookie)?\.com/embed|player\.vimeo\.com|rutube\.ru/(play|video)|vk(video)?\.(com|ru)/video_ext)", re.I)
+GENERIC_ANCHOR = re.compile(r"^\W*(подробнее|узнать больше|узнать подробнее|читать( далее| дальше| полностью)?|далее|дальше|здесь|тут|сюда|"
+                            r"перейти|смотреть|открыть|ссылка|click here|here|read more|learn more|more|details|view( more)?|link|"
+                            r"了解更多|更多|详情|查看)\W*$", re.I)
 SOCIAL = re.compile(r"(t\.me|telegram|vk\.com|instagram|facebook|twitter|x\.com|youtube|tiktok|linkedin|github\.com|discord|wa\.me|whatsapp)", re.I)
 
 
@@ -114,6 +118,7 @@ class PageParser(HTMLParser):
         self.paragraphs: list[dict] = []  # {"text", "after_heading"}
         self._p = None
         self.counts = collections.Counter()
+        self.videos = 0  # content videos, muted autoplay backgrounds are not counted
         self.times: list[str] = []
         self._skip = 0  # depth inside script/style/noscript/template/svg
         self._hidden = 0
@@ -147,13 +152,19 @@ class PageParser(HTMLParser):
             if "stylesheet" in a.get("rel", "").lower():
                 self.media_src.append(a.get("href", ""))
         elif tag == "a":
-            self._anchor = {"href": a.get("href", ""), "rel": a.get("rel", ""), "text": ""}
+            self._anchor = {"href": a.get("href", ""), "rel": a.get("rel", ""), "text": "",
+                            "label": a.get("aria-label") or a.get("title") or "", "inert": self._skip > 0}
             self.anchors.append(self._anchor)
         elif tag == "img":
             self.images.append(a)
             self.media_src.append(a.get("src", ""))
+            if self._anchor is not None and a.get("alt") and not self._anchor["label"]:
+                self._anchor["label"] = a["alt"]
         elif tag in ("iframe", "video", "audio", "source"):
             self.media_src.append(a.get("src", ""))
+            if (tag == "video" and not ("autoplay" in a and "muted" in a)) or \
+                    (tag == "iframe" and VIDEO_HOST_RX.search(a.get("src", "") or a.get("data-src", ""))):
+                self.videos += 1
         elif tag == "script":
             self.media_src.append(a.get("src", ""))
             if "ld+json" in a.get("type", "").lower():
@@ -407,6 +418,7 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
         jl.append(entry)
     # links
     internal, external, ext_citations, social = [], 0, 0, 0
+    edges = []
     for a in p.anchors:
         href = a["href"].strip()
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:", "data:")):
@@ -417,6 +429,9 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
             continue
         if parts.netloc.lower() == host:
             internal.append(_net.normalize(absu))
+            if not a["inert"]:
+                edges.append({"to": _net.normalize(absu), "text": " ".join((a["text"].strip() or a["label"]).split())[:80],
+                              "nofollow": "nofollow" in a["rel"].lower()})
         else:
             external += 1
             if SOCIAL.search(parts.netloc):
@@ -495,6 +510,8 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
                    "no_dimensions": no_dims, "legacy_format": legacy, "first_lazy": first_lazy,
                    "urls": list(dict.fromkeys(img_urls))[:15]},
         "links": {"internal": len(internal), "external": external, "social": social},
+        "_edges": edges,
+        "video": {"embeds": p.videos, "schema": any("VideoObject" in e["types"] for e in jl)},
         "word_count": wc, "template_words": count_words(" ".join(p.template_parts)), "scripts": p.scripts, "js_shell": js_shell, "root_ids": p.root_ids,
         "mixed_content": mixed,
         "dates": {"visible": visible_date, "meta_published": bool(meta_value(metas, property="article:published_time")),
@@ -558,6 +575,63 @@ def parse_sitemap(url: str, allow_local: bool, budget: dict, out: dict, depth: i
                 out["urls"].append(_net.normalize(loc.text.strip()))
 
 
+def link_graph(pages: list[dict], start: str, complete: bool) -> dict:
+    """Internal links as a graph: clicks from the start page, pages nobody links to, language versions, anchors.
+
+    Only real <a href> links without nofollow count: this is what search robots follow.
+    """
+    alias, by_key = {}, {}
+    for p in pages:
+        if p.get("status") != 200 or "_edges" not in p:
+            continue
+        key = _net.normalize(p.get("final_url") or p["url"])
+        alias[p["url"]] = alias[key] = key
+        by_key.setdefault(key, p)
+    out = {k: set() for k in by_key}
+    into, texts = collections.defaultdict(set), collections.defaultdict(collections.Counter)
+    for key, p in by_key.items():
+        if p.get("nofollow_meta"):
+            continue
+        for e in p["_edges"]:
+            to = alias.get(e["to"])
+            if e["nofollow"] or not to or to == key:
+                continue
+            out[key].add(to)
+            into[to].add(key)
+            if e["text"]:
+                texts[to][e["text"]] += 1
+    home = alias.get(start) or next(iter(by_key), None)
+    depth, queue = ({home: 0} if home else {}), collections.deque([home] if home else [])
+    while queue:
+        cur = queue.popleft()
+        for nxt in out[cur]:
+            if nxt not in depth:
+                depth[nxt] = depth[cur] + 1
+                queue.append(nxt)
+
+    def counts_as_page(key: str) -> bool:
+        p = by_key[key]
+        canon = alias.get(_net.normalize(p["canonical"])) if p.get("canonical") else None
+        return not p.get("noindex") and canon in (None, key)
+    nodes = [k for k in by_key if counts_as_page(k)]
+    # language versions: is there a plain link to at least one alternate on the page
+    with_alt, linked = [], []
+    for key in nodes:
+        alts = {alias.get(_net.normalize(h["href"]), _net.normalize(h["href"])) for h in by_key[key].get("hreflang", [])} - {key}
+        if not alts:
+            continue
+        with_alt.append(key)
+        if alts & {alias.get(e["to"], e["to"]) for e in by_key[key]["_edges"] if not e["nofollow"]}:
+            linked.append(key)
+    rows = [{"url": k, "inlinks": len(into[k]), "depth": depth.get(k), "lang": (by_key[k].get("lang") or "").lower().split("-")[0],
+             "anchors": [t for t, _ in texts[k].most_common(3)],
+             "generic_only": bool(texts[k]) and all(GENERIC_ANCHOR.match(t) for t in texts[k])} for k in nodes]
+    rows.sort(key=lambda r: (r["depth"] is not None, r["inlinks"], -(r["depth"] or 0)))
+    return {"start": home, "complete": complete, "pages": rows,
+            "lang_versions": {"pages_with_alternates": len(with_alt), "pages_linking_them": len(linked),
+                              "examples": sorted(set(with_alt) - set(linked))[:5]}}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url")
@@ -569,12 +643,16 @@ def main() -> None:
     ap.add_argument("--out")
     a = ap.parse_args()
 
-    start = _net.normalize(a.url)
+    start = _net.normalize(_net.with_scheme(a.url))
     base = _net.origin(start)
     host = urllib.parse.urlsplit(start).netloc.lower()
     data = {"tool_version": VERSION, "site": start, "fetched_at": dt.datetime.now().isoformat(timespec="seconds"),
             "max_pages": a.max_pages}
     print("robots.txt…", file=sys.stderr)
+    probe = _net.fetch(start, allow_local=a.allow_local, max_bytes=64 * 1024)
+    if not probe.get("status"):
+        sys.exit(f"Сайт не открылся, аудита нет: {probe.get('error') or 'нет ответа'}. Проверь адрес. "
+                 "Код под рукой — запусти его локально и добавь --allow-local.")
     robots = robots_check.run(start, a.allow_local)
     data["robots"] = robots
     parsed = _net.parse_robots(_net.decode(_net.fetch(base + "/robots.txt", allow_local=a.allow_local))) \
@@ -656,9 +734,12 @@ def main() -> None:
             if l not in seen and not SKIP_EXT.search(urllib.parse.urlsplit(l).path):
                 queue.append(l)
         time.sleep(a.delay)
-    data["pages"] = pages
     data["skipped_by_robots"] = skipped[:50]
     data["uncrawled_queue"] = len([u for u in queue if u not in seen])
+    data["link_graph"] = link_graph(pages, start, complete=data["uncrawled_queue"] == 0)
+    for p in pages:
+        p.pop("_edges", None)
+    data["pages"] = pages
 
     # site-level checks
     by_url = {p["url"]: p for p in pages}

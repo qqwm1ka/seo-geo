@@ -5,8 +5,11 @@ Fixture sites are served on 127.0.0.1:18765 (good) and :18766 (bad); their sitem
 """
 from __future__ import annotations
 
+import contextlib
+import datetime as dt
 import functools
 import http.server
+import io
 import json
 import os
 import socket
@@ -22,8 +25,12 @@ FIX = os.path.join(ROOT, "evals", "fixtures")
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import _net  # noqa: E402
+import _search  # noqa: E402
+import changes  # noqa: E402
 import dashboard  # noqa: E402
 import fake_apis  # noqa: E402
+import growth  # noqa: E402
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -265,7 +272,249 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(k["y_clicks"]["prev"], None)
 
 
+def site_dir(pages: dict[str, str], lang: str = "ru") -> str:
+    d = tempfile.mkdtemp()
+    for name, body in pages.items():
+        path = os.path.join(d, name, "index.html") if name else os.path.join(d, "index.html")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(body if body.startswith("<!doctype") else
+                    f'<!doctype html><html lang="{lang}"><head><title>Страница {name or "главная"}</title></head><body><h1>{name}</h1>{body}</body></html>')
+    return d
+
+
+class Links(unittest.TestCase):
+    def crawl(self, d: str, sitemap: list[str], *extra: str) -> tuple[dict, str]:
+        srv, base = serve(d)
+        try:
+            with open(os.path.join(d, "sitemap.xml"), "w", encoding="utf-8") as f:
+                f.write('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                        + "".join(f"<url><loc>{base}/{u}</loc></url>" for u in sitemap) + "</urlset>")
+            for root, _, files in os.walk(d):  # absolute hreflang needs the port
+                for n in files:
+                    if n.endswith(".html"):
+                        p = os.path.join(root, n)
+                        with open(p, encoding="utf-8") as f:
+                            t = f.read()
+                        with open(p, "w", encoding="utf-8") as f:
+                            f.write(t.replace("BASE", base))
+            out = os.path.join(d, "a.json")
+            r = run("crawl_audit.py", base + "/", "--allow-local", "--delay", "0", "--out", out, *extra)
+            self.assertEqual(r.returncode, 0, r.stderr[-500:])
+            r = run("score.py", "--audit", out, "--market", "cis")
+            self.assertEqual(r.returncode, 0, r.stderr[-500:])
+            with open(out, encoding="utf-8") as f:
+                return json.load(f), r.stdout
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_orphan_depth_island_and_anchors(self):
+        d = site_dir({"": '<a href="/a/">Раздел А</a><a href="/nf/" rel="nofollow">Закрытая</a>', "a": '<a href="/b/">Подробнее</a>',
+                      "b": '<a href="/c/">Страница В</a>', "c": '<a href="/d/"><img src="x.png" alt="Страница Г"></a>', "d": "конец",
+                      "orphan": '<a href="/">На главную</a>', "is1": '<a href="/is2/">Остров два</a>', "is2": '<a href="/is1/">Остров один</a>',
+                      "nf": "сюда только nofollow"})
+        data, report = self.crawl(d, ["", "a/", "b/", "c/", "d/", "orphan/", "is1/", "is2/", "nf/"])
+        rows = {r["url"].split("/", 3)[3]: r for r in data["link_graph"]["pages"]}
+        self.assertTrue(data["link_graph"]["complete"])
+        self.assertEqual([rows[k]["depth"] for k in ("", "a/", "b/", "c/", "d/")], [0, 1, 2, 3, 4])
+        self.assertEqual((rows["orphan/"]["depth"], rows["orphan/"]["inlinks"]), (None, 0))
+        self.assertEqual((rows["is1/"]["depth"], rows["is1/"]["inlinks"]), (None, 1))
+        self.assertEqual(rows["nf/"]["inlinks"], 0)
+        self.assertEqual(rows["d/"]["anchors"], ["Страница Г"])
+        self.assertTrue(rows["b/"]["generic_only"])
+        self.assertNotIn("_edges", data["pages"][0])
+        for needle in ("нет ни одной внутренней ссылки (2)", "нельзя дойти с главной (2)", "дальше трёх кликов от главной (1)",
+                       "только словами «подробнее»", "## Перелинковка"):
+            self.assertIn(needle, report)
+
+    def test_incomplete_crawl_does_not_claim_orphans(self):
+        d = site_dir({"": '<a href="/a/">Раздел А</a>', "a": "a", "b": "b", "c": "c"})
+        data, report = self.crawl(d, ["", "a/", "b/", "c/"], "--max-pages", "3")
+        self.assertFalse(data["link_graph"]["complete"])
+        self.assertNotIn("нет ни одной внутренней ссылки", report)
+        self.assertIn("Перелинковка проверена не полностью", report)
+
+    def test_site_down_gives_no_scores(self):
+        d = tempfile.mkdtemp()
+        out, hist = os.path.join(d, "a.json"), os.path.join(d, "h.jsonl")
+        for script in ("crawl_audit.py", "robots_check.py"):
+            r = run(script, "http://127.0.0.1:9/", "--allow-local", "--out", out)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("не открылся", r.stderr)
+            self.assertFalse(os.path.exists(out))
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"site": "https://down.example/", "pages": [{"url": "https://down.example/", "status": None}]}, f)
+        r = run("score.py", "--audit", out, "--market", "cis", "--history", hist)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(hist))
+
+    def test_js_catalog_without_links(self):
+        d = site_dir({"": '<div id="shop"></div>', **{f"p{i}": f"Товар {i}" for i in range(11)}})
+        _, report = self.crawl(d, [""] + [f"p{i}/" for i in range(11)])
+        self.assertIn("нет ссылок на большинство страниц (11 из 12 обойдённых)", report)
+        self.assertNotIn("нет ни одной внутренней ссылки", report)
+
+    def test_language_switcher(self):
+        head = ('<!doctype html><html lang="{l}"><head><title>Тест {l} языка</title><link rel="alternate" hreflang="en" href="BASE/">'
+                '<link rel="alternate" hreflang="ru" href="BASE/ru/"></head><body><h1>{l}</h1>{b}</body></html>')
+        select = '<select><option value="/">EN</option><option value="/ru/">RU</option></select>'
+        d = site_dir({"": head.format(l="en", b=select), "ru": head.format(l="ru", b=select)})
+        _, report = self.crawl(d, ["", "ru/"])
+        self.assertIn("Языковые версии не связаны обычными ссылками: до 1 стр.", report)
+        self.assertNotIn("нет ни одной внутренней ссылки", report)
+        d = site_dir({"": head.format(l="en", b='<a href="/ru/">RU</a>'), "ru": head.format(l="ru", b='<a href="/">EN</a>')})
+        _, report = self.crawl(d, ["", "ru/"])
+        self.assertNotIn("Языковые версии не связаны", report)
+
+    def test_video_without_schema(self):
+        d = site_dir({"": '<iframe src="https://www.youtube.com/embed/x"></iframe><a href="/bg/">Фон</a><a href="/ok/">С разметкой</a>',
+                      "bg": '<video autoplay muted loop src="a.mp4"></video>',
+                      "ok": '<iframe src="https://rutube.ru/play/embed/1"></iframe><script type="application/ld+json">{"@type":"VideoObject"}</script>'})
+        data, report = self.crawl(d, ["", "bg/", "ok/"])
+        self.assertIn("Видео на странице без разметки VideoObject (1)", report)
+        self.assertEqual([p["video"]["embeds"] for p in data["pages"]], [1, 0, 1])
+
+
+class WithApis(unittest.TestCase):
+    """In-process runs of growth.py and changes.py against the local API stand-in."""
+
+    def setUp(self):
+        self.srv, base = fake_apis.start()
+        self.saved = [(m, k, getattr(m, k)) for m, ks in ((dashboard, ("GSC_BASE", "GA4_BASE", "MET_BASE", "WM_BASE", "TOKEN_URL", "ALLOW_LOCAL")),
+                                                          (_search, ("UPDATES_URL", "ALLOW_LOCAL"))) for k in ks]
+        fake_apis.patch(dashboard, base)
+        _search.UPDATES_URL, _search.ALLOW_LOCAL = base + "/incidents.json", True
+        self.env = os.environ.get("GSC_ACCESS_TOKEN")
+        os.environ["GSC_ACCESS_TOKEN"] = "t"
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        for m, k, v in self.saved:
+            setattr(m, k, v)
+        os.environ.pop("GSC_ACCESS_TOKEN", None)
+        if self.env:
+            os.environ["GSC_ACCESS_TOKEN"] = self.env
+
+    def call(self, module, *args) -> str:
+        buf, argv = io.StringIO(), sys.argv
+        sys.argv = [module.__name__, *args]
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                module.main()
+        finally:
+            sys.argv = argv
+        return buf.getvalue()
+
+    def file(self, name: str, text: str) -> str:
+        p = os.path.join(self.tmp, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return p
+
+    def test_updates_use_rollout_dates(self):
+        ups = {u["name"]: u for u in _search.google_updates()}
+        self.assertEqual(set(ups), {"Next core update", "Test core update"})
+        self.assertEqual((ups["Next core update"]["status"], ups["Next core update"]["start"]), ("анонсирован", None))
+        self.assertEqual(ups["Test core update"]["start"], dt.date.today() - dt.timedelta(days=20))
+
+    def test_ctr_from_api(self):
+        text = self.call(growth, "ctr", "--site", "sc-domain:site.test")
+        self.assertIn("плохой сниппет · https://site.test/bad/", text)
+        self.assertNotIn("| запрос 1", text)
+
+    def test_ctr_brand_and_little_data(self):
+        rows = "\n".join(f"запрос {i};40;500;8%;3,2" for i in range(6))
+        f = self.file("q.csv", f"Популярные запросы;Клики;Показы;CTR;Позиция\n{rows}\nмой бренд;5;900;0,5%;3,1\n")
+        self.assertIn("мой бренд", self.call(growth, "ctr", "--csv", f))
+        self.assertNotIn("| мой бренд", self.call(growth, "ctr", "--csv", f, "--brand", "мой бренд"))
+        f = self.file("few.csv", "query,clicks,impressions,position\nодин,0,120,4\nдва,1,80,5\n")
+        text = self.call(growth, "ctr", "--csv", f)
+        self.assertIn("Данных мало", text)
+        self.assertIn("| один | 4.0 | 120 |", text)
+
+    def test_decay_from_api(self):
+        text = self.call(growth, "decay", "--site", "sc-domain:site.test")
+        self.assertIn("https://site.test/lost/", text)
+        self.assertIn("потеряла позиции", text)
+        self.assertNotIn("| https://site.test/ok/", text)
+        self.assertIn("Test core update", text)
+        self.assertIn("Выводы делать рано", text)
+        self.assertIn("Впереди: Next core update", text)
+
+    def test_decay_reasons(self):
+        r = {"clicks": 1, "impressions": 100, "prev_impressions": 100, "position": 4, "prev_position": 4}
+        self.assertEqual(growth.reason(r), "ctr")
+        self.assertEqual(growth.reason({**r, "position": 9}), "position")
+        self.assertEqual(growth.reason({**r, "impressions": 30}), "demand")
+        self.assertEqual(growth.reason({**r, "impressions": 0, "position": None}), "gone")
+
+    def test_table_headers(self):
+        f = self.file("cmp.csv", 'Top pages,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\n'
+                                 'https://s.ru/a,"1,205",90,"9,000",800\n')
+        self.assertEqual(_search.read_table(f)[0], {"page": "https://s.ru/a", "clicks": 1205.0, "prev_clicks": 90.0,
+                                                    "impressions": 9000.0, "prev_impressions": 800.0})
+        f = self.file("wm.csv", "query,shows,clicks,avg_show_position,avg_click_position\nбот,100,5,7.5,3\n")
+        self.assertEqual(_search.read_table(f)[0], {"query": "бот", "impressions": 100.0, "clicks": 5.0, "position": 7.5})
+        with self.assertRaises(ValueError):
+            _search.read_table(self.file("bad.csv", "a,b\n1,2\n"))
+
+    def test_changes_flow(self):
+        log = os.path.join(self.tmp, "changes.jsonl")
+        old = (dt.date.today() - dt.timedelta(days=45)).isoformat()
+        self.call(changes, "add", "--log", log, "--url", "https://www.site.test/lost", "--what", "новый title", "--date", old)
+        self.call(changes, "add", "--log", log, "--url", "https://site.test/ok/", "--what", "свежая")
+        self.assertIn("пора замерить", self.call(changes, "list", "--log", log))
+        text = self.call(changes, "measure", "--log", log, "--site", "sc-domain:site.test")
+        self.assertIn("похоже, стало хуже", text)
+        self.assertIn("клики 90 стало 10", text)
+        self.assertIn("Test core update", text)
+        self.assertIn("«свежая»: рано", text)
+        self.assertIn("[похоже, стало хуже]", self.call(changes, "list", "--log", log))
+
+    def test_changes_judge(self):
+        self.assertEqual(changes.judge(40, 90, 500, 510)["verdict"], "up")
+        self.assertEqual(changes.judge(40, 80, 500, 1000)["verdict"], "same")  # the whole site doubled too
+        self.assertEqual(changes.judge(40, 42, 500, 1000)["verdict"], "down")
+        self.assertEqual(changes.judge(3, 6, None, None)["verdict"], "few")
+
+
+class Mentions(unittest.TestCase):
+    def test_verdicts_and_statuses(self):
+        text = " ".join(["Обзор сервисов для бизнеса."] * 20)
+        d = site_dir({"gap": f'{text} Сервис Ромашка. <a href="https://romashka.example/" rel="nofollow">сайт</a> <a href="/contacts/">Контакты</a>',
+                      "unlinked": f"{text} Лидер и Моябренд рядом.", "here": f'{text} <a href="https://www.mybrand.example/x">Моябренд</a>',
+                      "none": f"{text} Подромашка и Моябрендовый.", "closed": text})
+        with open(os.path.join(d, "robots.txt"), "w", encoding="utf-8") as f:
+            f.write("User-agent: *\nDisallow: /closed/\n")
+        srv, base = serve(d)
+        try:
+            log = os.path.join(d, "m.json")
+            args = ["--brand", "Моябренд", "--domain", "mybrand.example", "--rival", "Ромашка|romashka.example", "--log", log,
+                    "--delay", "0", "--allow-local"] + [x for n in ("gap", "unlinked", "here", "none", "closed") for x in ("--url", f"{base}/{n}/")]
+            self.assertEqual(run("mentions_check.py", *args).returncode, 0)
+            self.assertEqual(run("mentions_check.py", "--log", log, "--set", f"{base}/gap/", "written", "--note", "форма").returncode, 0)
+            r = run("mentions_check.py", *args)  # a repeated run keeps the status
+            self.assertIn("написали: форма", r.stdout)
+            with open(log, encoding="utf-8") as f:
+                rows = {k.split("/")[-2]: v for k, v in json.load(f).items()}
+            self.assertEqual({k: v["verdict"] for k, v in rows.items()},
+                             {"gap": "gap", "unlinked": "unlinked", "here": "here", "none": "none", "closed": "error"})
+            self.assertEqual(rows["gap"]["rivals"], [{"name": "Ромашка", "link": "nofollow"}])
+            self.assertTrue(rows["gap"]["contact"].endswith("/contacts/"))
+            self.assertIn("robots.txt", rows["closed"]["error"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 class Units(unittest.TestCase):
+    def test_address_without_scheme(self):
+        self.assertEqual(_net.with_scheme("example.com/a"), "https://example.com/a")
+        self.assertEqual(_net.with_scheme("http://example.com"), "http://example.com")
+
     def test_score_is_local(self):
         import score
         for u in ("http://127.0.0.1:8000/", "http://localhost/", "http://site.test/", "http://192.168.1.2/"):

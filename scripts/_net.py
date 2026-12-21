@@ -74,7 +74,8 @@ def fetch(url: str, *, method: str = "GET", allow_local: bool = False, timeout: 
                 break
             except Exception as exc:  # network errors
                 last_exc = exc
-                time.sleep(1 + attempt)
+                if attempt < retries:
+                    time.sleep(1 + attempt)
         if resp is None:
             return {"url": url, "final_url": current, "status": None, "redirects": chain,
                     "error": f"{type(last_exc).__name__}: {last_exc}"}
@@ -125,6 +126,11 @@ def decode(res: dict) -> str:
 def origin(url: str) -> str:
     p = urllib.parse.urlsplit(url)
     return f"{p.scheme}://{p.netloc}"
+
+
+def with_scheme(url: str) -> str:
+    """Address typed by a person: example.com means https://example.com."""
+    return url if "://" in url else "https://" + url
 
 
 def normalize(url: str) -> str:

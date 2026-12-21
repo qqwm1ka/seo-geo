@@ -18,6 +18,19 @@ def _val(d: dt.date, base: int, k: int) -> int:
     return base + (d.toordinal() * k) % 7 + grow
 
 
+def incidents():
+    """Shape of status.search.google.com/incidents.json: one update announced early and released later, one only announced."""
+    d = lambda n: (dt.date.today() - dt.timedelta(days=n)).isoformat()
+    rel = dt.date.today() - dt.timedelta(days=20)
+    return [
+        {"service_name": "Ranking", "external_desc": "Next core update", "begin": d(2) + "T10:00:00+00:00",
+         "updates": [{"when": d(2) + "T10:00:00+00:00", "text": "Preannounced the next core update, which focuses on freshness."}]},
+        {"service_name": "Ranking", "external_desc": "Test core update", "begin": d(40) + "T10:00:00+00:00", "end": d(3) + "T10:00:00+00:00",
+         "updates": [{"when": d(5) + "T10:00:00+00:00", "text": f"Released the test core update on {rel.strftime('%B')} {rel.day}, {rel.year}. More text."},
+                     {"when": d(40) + "T10:00:00+00:00", "text": "Preannounced the test core update."}]},
+        {"service_name": "Serving", "external_desc": "Outage", "begin": d(9) + "T10:00:00+00:00", "updates": []}]
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def _send(self, obj, code=200):
         body = json.dumps(obj).encode()
@@ -42,6 +55,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if dims == ["date"]:
                 rows = [{"keys": [d.isoformat()], "clicks": _val(d, 3, 3), "impressions": _val(d, 60, 5), "position": 8.0}
                         for d in _days() if body["startDate"] <= d.isoformat() <= body["endDate"]]
+            elif dims == ["query", "page"]:
+                rows = [{"keys": [f"запрос {i}", f"https://site.test/page-{i}/"], "clicks": 40, "impressions": 500, "position": 3.2} for i in range(6)]
+                rows.append({"keys": ["плохой сниппет", "https://site.test/bad/"], "clicks": 5, "impressions": 900, "position": 3.1})
+            elif dims == ["page"] and body.get("rowLimit") == 25000:
+                late = body["endDate"] >= (dt.date.today() - dt.timedelta(days=20)).isoformat()
+                rows = [{"keys": ["https://site.test/lost/"], "clicks": 10 if late else 90, "impressions": 900, "position": 9.0 if late else 4.0},
+                        {"keys": ["https://site.test/ok/"], "clicks": 200, "impressions": 3000, "position": 5.0}]
             elif dims == ["query"]:
                 rows = [{"keys": [f"запрос {i}"], "clicks": 20 - i, "impressions": 300 - i * 10, "position": 3.0 + i} for i in range(5)]
             else:
@@ -62,6 +82,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         sp = urllib.parse.urlsplit(self.path)
+        if sp.path == "/incidents.json":
+            return self._send(incidents())
         q = urllib.parse.parse_qs(sp.query)
         if self.headers.get("Authorization", "").split(" ")[-1] in ("", "bad"):
             return self._send({"message": "no token"}, 403)

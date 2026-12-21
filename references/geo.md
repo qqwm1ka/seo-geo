@@ -85,7 +85,7 @@ GEO (он же AEO, LLMO) — это работа над тем, чтобы AI-�
 
 ## Сущность и бренд
 
-AI-ответы опираются на консенсус источников. По данным Ahrefs (05.2025), упоминания бренда коррелируют с видимостью в AI Overviews сильнее, чем ссылки (0.664 против 0.218, это корреляция, не причинность).
+AI-ответы опираются на консенсус источников. По данным Ahrefs (12.2025, 75 тыс. брендов), видимость в ChatGPT, AI Mode и AI Overviews сильнее всего совпадает с упоминаниями на YouTube (0,737) и упоминаниями бренда в сети (0,66–0,71), а с авторитетом домена слабо (0,27–0,33). Это корреляция, не причинность. Что делать: `mentions.md` и `video.md`.
 
 - Единое название, описание и контакты везде (NAP).
 - `Organization` с `sameAs` на все официальные профили, `Person` для автора.
@@ -112,4 +112,4 @@ AI-ответы опираются на консенсус источников.
 - Боты OpenAI: https://developers.openai.com/api/docs/bots · Perplexity: https://docs.perplexity.ai/guides/bots · Anthropic: https://support.claude.com/en/articles/8896518
 - Princeton GEO: https://arxiv.org/abs/2311.09735
 - llms.txt: https://llmstxt.org · Ahrefs llms.txt study: https://ahrefs.com/blog/llmstxt-study/
-- Бренд и AI Overviews: https://ahrefs.com/blog/ai-overview-brand-correlation/
+- Бренд и нейросети: https://ahrefs.com/blog/ai-brand-visibility-correlations

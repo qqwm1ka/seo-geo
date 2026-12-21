@@ -93,6 +93,10 @@ def main() -> None:
     ap.add_argument("--out")
     ap.add_argument("--table", action="store_true", help="печатать таблицу вместо JSON")
     a = ap.parse_args()
+    a.url = _net.with_scheme(a.url)
+    probe = _net.fetch(_net.normalize(a.url), allow_local=a.allow_local, max_bytes=64 * 1024)
+    if not probe.get("status"):
+        sys.exit(f"Сайт не открылся, robots.txt не проверен: {probe.get('error') or 'нет ответа'}")
     data = run(a.url, a.allow_local, a.paths)
     if a.table:
         print(f"robots.txt: {data['status']} ({data['mode']}), {data['size_bytes']} байт")
