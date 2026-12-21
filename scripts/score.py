@@ -191,15 +191,17 @@ class Scorer:
         return 1.0
 
     def title_ok(self):
+        tw = lambda p: p.get("title_width", p.get("title_len", 0))
         missing = [p for p in self.idx if not p.get("title")]
-        bad = [p for p in self.idx if p.get("title") and not 10 <= p["title_len"] <= 70]
+        bad = [p for p in self.idx if p.get("title") and not 10 <= tw(p) <= 70]
         if missing:
             self.find("P1", "on-page", ["google", "yandex"], f"Нет title ({len(missing)} стр.)",
                       "Уникальный title 50–65 символов: главный запрос ближе к началу, бренд в конце.", [p["url"] for p in missing])
         if bad:
             self.find("P3", "on-page", ["google", "yandex"], f"Длина title вне 10–70 символов ({len(bad)} стр.)",
-                      "Сократить или дополнить title до 50–65 символов.", [f"{p['url']} ({p['title_len']})" for p in bad])
-        return ratio(self.idx, lambda p: p.get("title") and 10 <= p["title_len"] <= 70)
+                      "Сократить или дополнить title до 50–65 символов. Китайский и японский знак считается за два.",
+                      [f"{p['url']} ({tw(p)})" for p in bad])
+        return ratio(self.idx, lambda p: p.get("title") and 10 <= tw(p) <= 70)
 
     def title_unique(self):
         d = self.a.get("duplicates", {}).get("titles", {})
@@ -211,12 +213,13 @@ class Scorer:
         return None if not self.idx else 1 - n / len(self.idx)
 
     def desc_ok(self):
-        bad = [p for p in self.idx if not 50 <= p.get("description_len", 0) <= 170]
+        dw = lambda p: p.get("description_width", p.get("description_len", 0))
+        bad = [p for p in self.idx if not 50 <= dw(p) <= 170]
         if bad:
             self.find("P2", "on-page", ["google", "yandex"], f"description отсутствует или вне 50–170 символов ({len(bad)} стр.)",
-                      "Написать description 120–160 символов: польза, конкретика, призыв.",
-                      [f"{p['url']} ({p.get('description_len', 0)})" for p in bad])
-        return ratio(self.idx, lambda p: 50 <= p.get("description_len", 0) <= 170)
+                      "Написать description 120–160 символов: польза, конкретика, призыв. Китайский и японский знак считается за два.",
+                      [f"{p['url']} ({dw(p)})" for p in bad])
+        return ratio(self.idx, lambda p: 50 <= dw(p) <= 170)
 
     def h1_one(self):
         bad = [p for p in self.idx if len(p.get("h1", [])) != 1]

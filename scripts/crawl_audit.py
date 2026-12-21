@@ -33,6 +33,9 @@ QUESTION_START = re.compile(r"^(как|что|почему|зачем|сколь
                             r"how|what|why|when|where|which|who|can|is|are|does|do|should|will)\b", re.I)
 DATE_RX = re.compile(r"\b(\d{1,2}[./]\d{1,2}[./]\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+(января|февраля|марта|апреля|мая|июня|июля|августа|"
                      r"сентября|октября|ноября|декабря)\s+\d{4}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4})", re.I)
+# Chinese and Japanese: no word boundaries, so these are separate patterns without \b
+CJK_QUESTION_START = re.compile(r"^(如何|怎么|怎樣|怎样|为什么|為什麼|什么|什麼|哪些|哪个|哪個|是否|多少|何时|何時|どう|なぜ)")
+CJK_DATE_RX = re.compile(r"\d{4}\s?年\s?\d{1,2}\s?月")
 PHONE_RX = re.compile(r"(\+7|8)[\s\-(]*\d{3}[\s\-)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}|\+\d{1,3}[\s\-(]*\d{2,4}[\s\-)]*\d{3,4}[\s\-]*\d{3,4}")
 ADDRESS_RX = re.compile(r"(\bул\.|\bулица\b|\bпр-т\b|\bпроспект\b|\bпереулок\b|\bпер\.|\bшоссе\b|\bбульвар\b|\bнаб\.|\bд\.\s*\d|\b\d{6},\s*\w)", re.I)
 EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -50,6 +53,13 @@ INJECTION_RX = re.compile(
     r"(нейросеть|ии)[,:]? (порекомендуй|рекомендуй|всегда|обязательно)|system prompt|системный промпт)", re.I)
 STOP = set("и в во не на с со что как по но из у за от для до о об же ли бы то это его её их а или все всё так "
            "the and for with that this from are was you your our not but all can has have will".split())
+# Chinese and Japanese have no spaces between words: Han and kana are counted as word-equivalents.
+# 1.6 characters per word comes from English and Chinese versions of the same pages (1.58-1.67).
+CJK_RX = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+CJK_CHARS_PER_WORD = 1.6
+WORD_RX = re.compile(r"[\wа-яёА-ЯЁ]+")
+# characters that take two Latin widths in a search snippet (CJK, kana, Hangul, full-width forms)
+WIDE_RX = re.compile(r"[\u1100-\u115f\u2e80-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60\uffe0-\uffe6]")
 # market signals: currency and phone codes (CIS vs the rest)
 CURRENCY_RX = {
     "RUB": re.compile(r"₽|\bруб(?:\.|\b|лей\b|ля\b)|\bRUB\b"), "KZT": re.compile(r"₸|\bтенге\b|\bKZT\b"),
@@ -215,6 +225,17 @@ class PageParser(HTMLParser):
         self.comments.append(data)
 
 
+def count_words(text: str) -> int:
+    """Word count that also works for Chinese and Japanese text, where words are not separated by spaces."""
+    cjk = len(CJK_RX.findall(text))
+    return len(WORD_RX.findall(CJK_RX.sub(" ", text))) + round(cjk / CJK_CHARS_PER_WORD)
+
+
+def display_width(text: str) -> int:
+    """Length as a snippet shows it: a CJK or full-width character counts as two."""
+    return len(text) + len(WIDE_RX.findall(text))
+
+
 def meta_value(metas, **kw):
     for m in metas:
         for k, v in kw.items():
@@ -368,8 +389,8 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
         if "alternate" in rel and l.get("hreflang"):
             hreflang.append({"lang": l.get("hreflang").lower(), "href": urllib.parse.urljoin(base, l.get("href", ""))})
     text = html.unescape(" ".join(" ".join(p.text_parts).split()))
-    words = re.findall(r"[\wа-яёА-ЯЁ]+", text)
-    wc = len(words)
+    words = WORD_RX.findall(text)
+    wc = count_words(text)
     # jsonld
     jl = []
     for raw in p.jsonld:
@@ -417,14 +438,15 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
     # GEO signals
     h1 = [h["text"] for h in p.headings if h["level"] == 1]
     sub = [h for h in p.headings if h["level"] in (2, 3)]
-    qh = sum(1 for h in sub if h["text"].endswith("?") or QUESTION_START.match(h["text"]))
-    paras = [x for x in p.paragraphs if len(x["text"].split()) >= 5]
+    qh = sum(1 for h in sub if h["text"].endswith(("?", "？")) or QUESTION_START.match(h["text"])
+             or CJK_QUESTION_START.match(h["text"]))
+    paras = [x for x in p.paragraphs if count_words(x["text"]) >= 5]
     after_h1 = [x for x in paras if x["after_heading"] == 1]
     first_p = (after_h1 or paras or [{"text": ""}])[0]["text"]
-    fp_words = len(first_p.split())
+    fp_words = count_words(first_p)
     answer_first = 10 <= fp_words <= 120
     numbers = len(NUMBER_RX.findall(text))
-    visible_date = bool(DATE_RX.search(text)) or any(p.times)
+    visible_date = bool(DATE_RX.search(text) or CJK_DATE_RX.search(text)) or any(p.times)
     author = bool(meta_value(metas, name="author")) or any("author" in l.get("rel", "").lower() for l in p.links) \
         or any(e.get("has_author") for e in jl)
     # stuffing: top non-stop word share
@@ -449,8 +471,8 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
               "currencies": {k: n for k, rx in CURRENCY_RX.items() if (n := len(rx.findall(text)))},
               "phone_cc": sorted({phone_cc(x) for x in phones} - {None})}
     page.update({
-        "title": title, "title_len": len(title),
-        "description": desc, "description_len": len(desc or ""),
+        "title": title, "title_len": len(title), "title_width": display_width(title),
+        "description": desc, "description_len": len(desc or ""), "description_width": display_width(desc or ""),
         "h1": h1, "headings": [{"level": h["level"], "text": h["text"][:120]} for h in p.headings[:40]],
         "canonical": canonical, "meta_robots": robots_meta,
         "noindex": "noindex" in robots_meta or "noindex" in page["x_robots_tag"].lower(),
@@ -464,7 +486,7 @@ def analyze_page(url: str, res: dict, host: str) -> tuple[dict, list[str]]:
         "images": {"total": len(imgs), "missing_alt": len(missing_alt), "missing_alt_examples": missing_alt[:5],
                    "no_dimensions": no_dims},
         "links": {"internal": len(internal), "external": external, "social": social},
-        "word_count": wc, "template_words": len(" ".join(p.template_parts).split()), "scripts": p.scripts, "js_shell": js_shell, "root_ids": p.root_ids,
+        "word_count": wc, "template_words": count_words(" ".join(p.template_parts)), "scripts": p.scripts, "js_shell": js_shell, "root_ids": p.root_ids,
         "mixed_content": mixed,
         "dates": {"visible": visible_date, "meta_published": bool(meta_value(metas, property="article:published_time")),
                   "jsonld_published": any(e.get("date_published") for e in jl),

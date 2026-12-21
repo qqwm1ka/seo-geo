@@ -4,7 +4,7 @@ description: SEO и GEO продвижение сайта в Google, Яндек�
 license: MIT
 metadata:
   author: qqwm1ka
-  version: 1.2.0
+  version: 1.2.1
   updated: 2026-12-07
 ---
 

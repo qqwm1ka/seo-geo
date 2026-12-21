@@ -44,4 +44,4 @@ python3 -I scripts/score.py --audit audit-data.json --market auto --out report.m
 | `references/` | справочники по Google, Яндексу, GEO, рынкам, ссылкам |
 | `scripts/` | аудит, оценка, работа с API |
 | `assets/` | шаблоны отчёта, robots.txt и JSON-LD |
-| `evals/` | тестовые сценарии и два учебных сайта |
+| `evals/` | тестовые сценарии и три учебных сайта, один из них на китайском |
