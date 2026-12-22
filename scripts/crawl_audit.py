@@ -790,7 +790,12 @@ def main() -> None:
             if r.get("status") == 200 and size and size.isdigit():
                 weights.append({"url": iu, "bytes": int(size), "type": (r.get("headers") or {}).get("content-type", "")})
     data["image_weights"] = weights
+    note = _net.brief_missing(a.out)
+    if note:
+        data = {"next_step": note, **data}
     _net.dump(data, a.out)
+    if note:
+        print(note, file=sys.stderr)
 
 
 if __name__ == "__main__":

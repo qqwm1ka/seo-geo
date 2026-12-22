@@ -233,6 +233,16 @@ def is_allowed(parsed: dict, tokens: list[str], path: str) -> tuple[bool, str, s
     return best[1] == "allow", f"{best[1].capitalize()}: {best[2]}", group
 
 
+def brief_missing(out: str | None) -> str | None:
+    """Reminder for the agent: results go to seo-audit/, but nobody has answered the brief yet."""
+    import os
+    folder = os.path.dirname(os.path.abspath(out)) if out else ""
+    if os.path.basename(folder) != "seo-audit" or os.path.exists(os.path.join(folder, "brief.md")):
+        return None
+    return ("СТОП: нет seo-audit/brief.md. Следующий шаг — задать пользователю вопросы брифа (references/brief.md) и дождаться ответов. "
+            "До этого не менять файлы сайта. Узкая задача или прямое «без вопросов» — исключение.")
+
+
 def dump(obj, out: str | None) -> None:
     text = json.dumps(obj, ensure_ascii=False, indent=2, default=str)
     if out:

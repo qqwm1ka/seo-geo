@@ -113,6 +113,18 @@ class Fixtures(unittest.TestCase):
         self.assertIn("Вебмастер", r.stdout)
         self.assertNotIn("Bing", r.stdout)
 
+    def test_launch_check_owner_keeps_accounts(self):
+        r = run("launch_check.py", self.bad + "/", "--allow-local", "--market", "mix", "--site", "client")
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        self.assertIn("Владелец заводит кабинеты на своих аккаунтах", r.stdout)
+        self.assertIn("> Чтобы сайт был виден", r.stdout)
+        self.assertIn("Пароли мне не нужны", r.stdout)
+        self.assertIn("| Яндекс Метрика | «Редактирование» |", r.stdout)
+        self.assertNotIn("Регистрируешь ты", r.stdout)
+        r = run("launch_check.py", self.bad + "/", "--allow-local", "--market", "mix", "--site", "self")
+        self.assertIn("Регистрируешь ты", r.stdout)
+        self.assertNotIn("Владелец заводит", r.stdout)
+
     def test_compare_pages(self):
         md = os.path.join(self.tmp, "cmp.md")
         r = run("compare_pages.py", "--mine", self.bad + "/", "--rival", self.good + "/", "--rival", self.good + "/guide.html",
@@ -511,6 +523,17 @@ class Mentions(unittest.TestCase):
 
 
 class Units(unittest.TestCase):
+    def test_brief_reminder(self):
+        d = os.path.join(tempfile.mkdtemp(), "seo-audit")
+        os.makedirs(d)
+        out = os.path.join(d, "audit-data.json")
+        self.assertIn("вопросы брифа", _net.brief_missing(out))
+        self.assertIsNone(_net.brief_missing(os.path.join(tempfile.mkdtemp(), "a.json")))
+        self.assertIsNone(_net.brief_missing(None))
+        with open(os.path.join(d, "brief.md"), "w", encoding="utf-8") as f:
+            f.write("# Бриф")
+        self.assertIsNone(_net.brief_missing(out))
+
     def test_address_without_scheme(self):
         self.assertEqual(_net.with_scheme("example.com/a"), "https://example.com/a")
         self.assertEqual(_net.with_scheme("http://example.com"), "http://example.com")

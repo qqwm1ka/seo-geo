@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Site launch checklist: what is already in the code, what the developer registers, what the owner needs.
+"""Site launch checklist: what is already in the code, what the owner registers, what access the developer gets.
 
 Looks at the home page, robots.txt, sitemap and same-origin scripts, then prints a checklist in
-three blocks (code / developer / site owner) with items already done marked. Read-only.
+three blocks (code / accounts / developer access) with items already done marked. Read-only.
+A client site belongs to its owner: accounts are theirs, the developer works by invitation.
 
 Usage: python3 -I launch_check.py https://site.ru [--site client|self] [--market auto|intl|cis|mix]
        [--out launch.json] [--md launch.md] [--allow-local]
@@ -180,6 +181,88 @@ def ga_label(d: dict, missing: str) -> str:
     return "Google Analytics 4: " + missing
 
 
+SC = "https://search.google.com/search-console"
+WM = "https://webmaster.yandex.ru"
+YM = "https://metrika.yandex.ru"
+GA = "https://analytics.google.com"
+
+
+def own_accounts(d: dict, want_ya: bool, want_ga: bool) -> list[str]:
+    """Own site: the developer is the owner and registers everything."""
+    L = ["", "### 2. Регистрируешь ты", "",
+         "Уже регистрировал — пропусти сделанное. «Уже есть на сайте» значит: проверь, что сайт есть в **твоём** кабинете, тогда пропускай.", ""]
+    acc = "Google-аккаунт и Яндекс ID" if want_ya else "Google-аккаунт"
+    steps = [("skip", f"{acc}: пропусти, если есть. Один на все свои сайты.")]
+    g, y = d["verify"]["google"], d["verify"]["yandex"]
+    steps.append(("skip" if g else False, "Search Console: " + ("тег подтверждения уже есть на сайте" if g else
+                  f"{SC}, «Добавить ресурс», «Ресурс с префиксом в URL», «Тег HTML», пришли content")))
+    if want_ya:
+        steps.append(("skip" if y else False, "Яндекс Вебмастер: " + ("тег подтверждения уже есть на сайте" if y else
+                      f"{WM}, «Добавить сайт», «Мета-тег», пришли content")))
+        steps.append(("skip" if d["metrika"] else False, "Яндекс Метрика: " + (f"счётчик {', '.join(d['metrika'])} уже стоит" if d["metrika"] else
+                      f"{YM}, «Добавить счётчик», пришли номер")))
+    if want_ga:
+        steps.append(("skip" if d["ga4"] or d["google_tag"] else False, ga_label(d,
+                      f"{GA}, «Администратор», «Создать», «Ресурс», веб-поток, пришли G-…")))
+    steps.append((False, "Sitemap в Search Console: «Файлы Sitemap», sitemap.xml, «Отправить» (пропусти, если уже отправлен)"))
+    if want_ya:
+        steps.append((False, "Вебмастер: «Настройки», «Привязка к Яндекс Метрике», затем «Обход по счётчикам» (пропусти, если уже)"))
+    if want_ga:
+        steps.append((False, "GA4: «Администратор», «Связь с Search Console», «Связать» (пропусти, если уже)"))
+    return L + [f"{i}. {box(ok)} {text}" for i, (ok, text) in enumerate(steps, 1)]
+
+
+def owner_accounts(d: dict, want_ya: bool, want_ga: bool) -> list[str]:
+    """Client site: accounts belong to the owner, the developer is invited with edit rights."""
+    g, y = d["verify"]["google"], d["verify"]["yandex"]
+    present = [n for n, ok in (("Search Console", g), ("Яндекс Вебмастер", want_ya and y), ("Яндекс Метрика", want_ya and d["metrika"]),
+                               ("Google Analytics 4", want_ga and (d["ga4"] or d["google_tag"]))) if ok]
+    L = ["", "### 2. Владелец заводит кабинеты на своих аккаунтах", "",
+         "Владелец сайта — полный хозяин кабинетов, ты работаешь по приглашению. На свои аккаунты кабинеты клиента не заводи."]
+    if present:
+        L += ["", f"Уже есть на сайте: {', '.join(present)}. Узнай, на чьём это аккаунте. Не на владельце — передай ему "
+              "(`references/launch.md`, «Кабинеты уже на разработчике»)."]
+    todo = []
+    if not g:
+        todo.append(f"Google Search Console: {SC}, «Добавить ресурс», «Ресурс с префиксом в URL», адрес {d['url']}, «Тег HTML». Пришлите код из content.")
+    if want_ya and not y:
+        todo.append(f"Яндекс Вебмастер: {WM}, «Добавить сайт», «Мета-тег». Пришлите код из content.")
+    if want_ya and not d["metrika"]:
+        todo.append(f"Яндекс Метрика: {YM}, «Добавить счётчик». Пришлите номер счётчика.")
+    if want_ga and not (d["ga4"] or d["google_tag"]):
+        todo.append(f"Google Analytics: {GA}, «Администратор», «Создать», «Ресурс», веб-поток. Пришлите идентификатор G-…")
+    who = "почта Google: ___" + (", логин Яндекса: ___" if want_ya else "")
+    msg = ["Чтобы сайт был виден в " + ("Google и Яндексе" if want_ya else "Google") + " и вы видели статистику, нужны бесплатные кабинеты. "
+           "Они ваши: заведите их на своих аккаунтах, а мне дайте доступ. Пароли мне не нужны.", ""]
+    if todo:
+        msg += ["Что сделать:"] + [f"{i}. {t}" for i, t in enumerate(todo, 1)] + [""]
+    confirm = [t for t, need in (("«Подтвердить» в Search Console", not g), ("«Проверить» в Вебмастере", want_ya and not y)) if need]
+    msg.append((f"Когда напишу, что коды на сайте, нажмите {' и '.join(confirm)}. Потом дайте" if confirm else "Дайте") + f" мне доступ ({who}):")
+    msg.append("- Search Console: «Настройки», «Пользователи и разрешения», «Добавить пользователя», полный доступ")
+    if want_ya:
+        msg += ["- Вебмастер: «Настройки», «Права доступа», роль «Редактирование»",
+                "- Метрика: «Настройки», «Доступ», «Индивидуальный доступ», «Добавить пользователя», «Редактирование»"]
+    if want_ga:
+        msg.append("- Google Analytics: «Администратор», «Управление доступом к ресурсу», «+», роль Editor (редактор)")
+        msg += ["", "И последнее, это может сделать только владелец: в Google Analytics «Администратор», «Связь с Search Console», «Связать»."]
+    L += ["", "Сообщение владельцу (впиши свою почту" + (" и логин" if want_ya else "") + ", отправляешь ты):", ""]
+    L += ["> " + m if m else ">" for m in msg]
+    L += ["", "### 3. Твой доступ и что ты с ним делаешь", "", "| Сервис | Твоя роль | Чего не можешь |", "|---|---|---|",
+          "| Search Console | «Пользователь с правом полного доступа» | добавлять людей, связывать с GA4 |"]
+    if want_ya:
+        L += ["| Яндекс Вебмастер | «Редактирование» | выдавать права |",
+              "| Яндекс Метрика | «Редактирование» | удалить или перенести счётчик |"]
+    if want_ga:
+        L.append("| Google Analytics 4 | Editor | управлять пользователями |")
+    L += ["", f"- {box(False)} Search Console: «Файлы Sitemap», sitemap.xml, «Отправить»"]
+    if want_ya:
+        L += [f"- {box(False)} Вебмастер: добавь сайт у себя, права подтвердятся сами; выбери регион",
+              f"- {box(False)} Вебмастер: «Настройки», «Привязка к Яндекс Метрике», затем «Обход по счётчикам»"]
+    L += [f"- {box(False)} цели на заявки" + (" в Метрике" if want_ya else "") + (" и ключевые события в GA4" if want_ya and want_ga else " в GA4" if want_ga else ""), "",
+          "Владелец не хочет ходить по кабинетам — своя админка на сайте, снимок раз в месяц или отчёт (`references/owner-dashboard.md`). Кабинеты всё равно его."]
+    return L
+
+
 def checklist(d: dict, market: str, why: str, site: str) -> str:
     want_ya = market in ("cis", "mix")
     want_ga = market in ("intl", "mix")
@@ -199,67 +282,28 @@ def checklist(d: dict, market: str, why: str, site: str) -> str:
         (d["robots_status"] == 200 and d["sitemap_in_robots"], "robots.txt со строкой Sitemap"),
         (d["sitemap_status"] == 200 and d["sitemap_urls"] > 0,
          f"sitemap.xml, адресов: {d['sitemap_urls']}" if d["sitemap_status"] == 200 else "sitemap.xml"),
-        (bool(d["verify"]["google"]), "мета-тег подтверждения Google" + ("" if d["verify"]["google"] else ": вставлю, когда пришлёшь код")),
+        (bool(d["verify"]["google"]), "мета-тег подтверждения Google" + ("" if d["verify"]["google"] else ": вставлю, когда придёт код")),
     ]
     if want_ya or d["verify"]["yandex"]:
-        items.append((bool(d["verify"]["yandex"]), "мета-тег подтверждения Яндекса" + ("" if d["verify"]["yandex"] else ": вставлю, когда пришлёшь код")))
+        items.append((bool(d["verify"]["yandex"]), "мета-тег подтверждения Яндекса" + ("" if d["verify"]["yandex"] else ": вставлю, когда придёт код")))
     if want_ya or d["metrika"]:
-        items.append((bool(d["metrika"]), "счётчик Метрики" + (f" ({', '.join(d['metrika'])})" if d["metrika"] else ": поставлю, когда пришлёшь номер")))
+        items.append((bool(d["metrika"]), "счётчик Метрики" + (f" ({', '.join(d['metrika'])})" if d["metrika"] else ": поставлю, когда придёт номер")))
     if want_ga or d["ga4"] or d["google_tag"]:
-        items.append((bool(d["ga4"] or d["google_tag"]), ga_label(d, "поставлю, когда пришлёшь ID")))
+        items.append((bool(d["ga4"] or d["google_tag"]), ga_label(d, "поставлю, когда придёт ID")))
     if counters:
         items.append((d["consent_hint"], "cookie-баннер: счётчики грузятся после согласия" +
                       ("" if d["consent_hint"] else ": не нашёл, нужен (analytics.md)")))
     L += [f"- {box(ok)} {text}" for ok, text in items]
 
-    L += ["", "### 2. Регистрируешь ты (разработчик)", "",
-          "Свой сайт или уже регистрировал — пропусти сделанное. «Уже есть на сайте» значит: проверь, что сайт есть в **твоём** кабинете, тогда пропускай.", ""]
-    acc = "Google-аккаунт и Яндекс ID" if want_ya else "Google-аккаунт"
-    steps = [("skip", f"{acc}: пропусти, если есть. Один на все сайты.")]
-    g = d["verify"]["google"]
-    steps.append(("skip" if g else False, "Search Console: " + ("тег подтверждения уже есть на сайте" if g else
-                  "https://search.google.com/search-console → «Добавить ресурс» → «Ресурс с префиксом в URL» → «Тег HTML» → пришли content")))
-    if want_ya:
-        y = d["verify"]["yandex"]
-        steps.append(("skip" if y else False, "Яндекс Вебмастер: " + ("тег подтверждения уже есть на сайте" if y else
-                      "https://webmaster.yandex.ru → «Добавить сайт» → «Мета-тег» → пришли content")))
-    if want_ya:
-        steps.append(("skip" if d["metrika"] else False, "Яндекс Метрика: " + (f"счётчик {', '.join(d['metrika'])} уже стоит" if d["metrika"] else
-                      "https://metrika.yandex.ru → «Добавить счётчик» → пришли номер")))
-    if want_ga:
-        steps.append(("skip" if d["ga4"] or d["google_tag"] else False, ga_label(d,
-                      "https://analytics.google.com → «Администратор» → «Создать» → «Ресурс» → веб-поток → пришли G-…")))
-    steps.append((False, "Sitemap в Search Console: «Файлы Sitemap» → sitemap.xml → «Отправить» (пропусти, если уже отправлен)"))
-    if want_ya:
-        steps.append((False, "Вебмастер: «Настройки» → «Привязка к Яндекс Метрике», затем «Обход по счётчикам» (пропусти, если уже)"))
-    if want_ga:
-        steps.append((False, "GA4: «Администратор» → «Связь с Search Console» → «Связать» (пропусти, если уже)"))
-    L += [f"{i}. {box(ok)} {text}" for i, (ok, text) in enumerate(steps, 1)]
-
-    L += ["", "### 3. Владельцу сайта, чтобы смотреть статистику", ""]
-    if site == "self":
-        L.append("Сайт свой: пропусти. Статистика уже в твоих кабинетах.")
-    else:
-        L += [("Владельцу нужны только Google-аккаунт и Яндекс ID. Пусть пришлёт почту Google и логин Яндекса, " if want_ya else
-               "Владельцу нужен только Google-аккаунт. Пусть пришлёт почту Google, ") +
-              "регистрировать сайт ему не надо. Ты выдаёшь доступ на просмотр:", "",
-              "| Сервис | Где | Роль |", "|---|---|---|",
-              "| Search Console | «Настройки» → «Пользователи и разрешения» → «Добавить пользователя» | «Пользователь с правом ограниченного доступа» |"]
-        if want_ya:
-            L += ["| Яндекс Вебмастер | «Настройки» → «Права доступа» | «Просмотр» (владелец добавляет сайт у себя, права подтвердятся сами) |",
-                  "| Яндекс Метрика | «Настройки» → «Доступ» → «Добавить пользователя» | «Только просмотр» |"]
-        if want_ga:
-            L.append("| Google Analytics 4 | «Администратор» → «Управление доступом к ресурсу» → «+» | Viewer (только просмотр) |")
-        L += ["", "Хочет полный контроль или сдаёшь проект — передай владение (`references/launch.md`, «Кому принадлежат кабинеты»).",
-              "Не хочет ходить по кабинетам — своя админка на сайте со всеми цифрами, снимок раз в месяц или отчёт (`references/owner-dashboard.md`)."]
-    L += ["", "### 4. Проверка", "", "Когда вставлю коды и задеплою, запусти этот скрипт ещё раз: все пункты блока 1 должны стать [x]."]
+    L += own_accounts(d, want_ya, want_ga) if site == "self" else owner_accounts(d, want_ya, want_ga)
+    L += ["", "### Проверка", "", "Когда вставлю коды и задеплою, запусти этот скрипт ещё раз: все пункты блока 1 должны стать [x]."]
     return "\n".join(L) + "\n"
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Чек-лист подключения сайта к поисковикам и аналитике")
     ap.add_argument("url")
-    ap.add_argument("--site", choices=["client", "self"], default="client", help="сайт клиента или свой")
+    ap.add_argument("--site", choices=["client", "self"], default="client", help="client: сайт клиента или компании, кабинеты на владельце; self: свой")
     ap.add_argument("--market", choices=["auto", "intl", "cis", "mix"], default="auto")
     ap.add_argument("--allow-local", action="store_true")
     ap.add_argument("--out", help="JSON с найденным")
